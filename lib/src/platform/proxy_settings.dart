@@ -69,8 +69,10 @@ class SystemProxyResolver {
   static String? _resolveFromEnvironment() {
     final raw =
         Platform.environment['http_proxy'] ??
-        Platform.environment['HTTP_PROXY'];
-    return _normalize(raw);
+        Platform.environment['HTTP_PROXY'] ??
+        Platform.environment['https_proxy'] ??
+        Platform.environment['HTTPS_PROXY'];
+    return normalize(raw);
   }
 
   static String? _resolveWindows() {
@@ -82,7 +84,7 @@ class SystemProxyResolver {
       );
       final enabled = key.getValueAsInt('ProxyEnable') ?? 0;
       if (enabled == 0) return null;
-      return _normalize(key.getValueAsString('ProxyServer'));
+      return normalize(key.getValueAsString('ProxyServer'));
     } catch (_) {
       return null;
     } finally {
@@ -92,7 +94,7 @@ class SystemProxyResolver {
 
   /// Windows 的 ProxyServer 可能是 `host:port`，也可能是
   /// `http=host:port;https=host:port` 形式。取第一个可用的。
-  static String? _normalize(String? raw) {
+  static String? normalize(String? raw) {
     if (raw == null) return null;
     var value = raw.trim();
     if (value.isEmpty) return null;
@@ -114,8 +116,28 @@ class SystemProxyResolver {
     }
 
     if (value.isEmpty) return null;
-    // 补默认端口，方便上层统一处理。
-    if (!value.contains(':')) value = '$value:80';
-    return value;
+    // 环境变量常见格式是 http://host:port；HttpClient.findProxy 则只接受
+    // `PROXY host:port`，把 URL 原样拼进去会导致所有请求连接失败。
+    if (value.contains('://')) {
+      final uri = Uri.tryParse(value);
+      if (uri == null ||
+          uri.scheme != 'http' ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty ||
+          (uri.path.isNotEmpty && uri.path != '/') ||
+          uri.hasQuery ||
+          uri.hasFragment) {
+        return null;
+      }
+      final port = uri.hasPort ? uri.port : 80;
+      if (port < 1 || port > 65535) return null;
+      return '${uri.host}:$port';
+    }
+
+    final uri = Uri.tryParse('http://$value');
+    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
+    final port = uri.hasPort ? uri.port : 80;
+    if (port < 1 || port > 65535) return null;
+    return '${uri.host}:$port';
   }
 }

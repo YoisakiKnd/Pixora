@@ -46,6 +46,7 @@ class AuthService {
   final PendingAuthStore _pending;
   final AuthCallbackBus _bus;
   final AuthorizationLauncher _launcher;
+  AuthorizationLauncher? _activeLauncher;
 
   TokenRefresher get _refresher => _api.clients.refresher;
 
@@ -100,10 +101,15 @@ class AuthService {
   // 路径①：OAuth
   // -------------------------------------------------------------------------
 
-  /// 发起授权，拉起系统浏览器。
-  Future<void> beginAuthorization({bool signUp = false}) async {
+  /// 发起授权，使用所选登录页（默认系统浏览器）。
+  Future<void> beginAuthorization({
+    bool signUp = false,
+    AuthorizationLauncher? launcher,
+  }) async {
     _emitAttempt(const AuthAttemptInProgress(AuthAttemptStage.openingBrowser));
     try {
+      final selectedLauncher = launcher ?? _launcher;
+      _activeLauncher = selectedLauncher;
       final pkce = Pkce.generate();
 
       // **先落盘再拉起浏览器，顺序不能反** —— 否则进程在这中间被杀就丢了 verifier。
@@ -113,13 +119,12 @@ class AuthService {
           ? PixivOAuth.signupUrl(pkce.codeChallenge)
           : PixivOAuth.loginUrl(pkce.codeChallenge);
 
-      final captured = await _launcher.launch(url);
+      _emitAttempt(
+        const AuthAttemptInProgress(AuthAttemptStage.waitingForBrowser),
+      );
+      final captured = await selectedLauncher.launch(url);
       if (captured != null) {
         _bus.accept(captured);
-      } else {
-        _emitAttempt(
-          const AuthAttemptInProgress(AuthAttemptStage.waitingForBrowser),
-        );
       }
     } catch (error) {
       final exception = toPixivException(error);
@@ -135,7 +140,7 @@ class AuthService {
 
     _emitAttempt(const AuthAttemptInProgress(AuthAttemptStage.verifying));
     try {
-      unawaited(_launcher.close());
+      unawaited((_activeLauncher ?? _launcher).close());
 
       final verifier = await _pending.take();
       if (verifier == null) {

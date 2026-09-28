@@ -1,9 +1,6 @@
 /// 打开 pixiv 授权页的抽象。
 ///
-/// **走系统浏览器，不用内嵌 WebView。**
-/// Shaft 用 Chrome Custom Tabs，因为系统浏览器带真实指纹和用户已有的 cookie，
-/// 显著降低 pixiv 的 reCAPTCHA / 风控触发率 —— 这是 PixEz 长期被困扰的问题。
-/// 内嵌 WebView 反而是负收益。
+/// Android 可选应用内 WebView 或系统浏览器；其他平台使用系统浏览器。
 abstract interface class AuthorizationLauncher {
   /// 打开授权页。
   ///

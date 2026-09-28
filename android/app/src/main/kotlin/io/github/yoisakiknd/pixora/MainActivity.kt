@@ -10,6 +10,9 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -28,6 +31,41 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            WEBVIEW_PROXY_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                if (call.method == "clearProxy") {
+                    result.success(null)
+                } else {
+                    result.error("unsupported", "当前 Android WebView 不支持设置代理", null)
+                }
+                return@setMethodCallHandler
+            }
+            try {
+                val controller = ProxyController.getInstance()
+                val onApplied = Runnable { result.success(null) }
+                val mainExecutor = java.util.concurrent.Executor { command -> runOnUiThread(command) }
+                when (call.method) {
+                    "setProxy" -> {
+                        val authority = call.argument<String>("authority")
+                        if (authority.isNullOrBlank()) {
+                            result.error("invalid_proxy", "代理地址无效", null)
+                        } else {
+                            val config = ProxyConfig.Builder()
+                                .addProxyRule("http://$authority")
+                                .build()
+                            controller.setProxyOverride(config, mainExecutor, onApplied)
+                        }
+                    }
+                    "clearProxy" -> controller.clearProxyOverride(mainExecutor, onApplied)
+                    else -> result.notImplemented()
+                }
+            } catch (error: Exception) {
+                result.error("webview_proxy", error.message, null)
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             DOWNLOAD_CHANNEL,
@@ -416,6 +454,7 @@ class MainActivity : FlutterActivity() {
     )
 
     companion object {
+        private const val WEBVIEW_PROXY_CHANNEL = "io.github.yoisakiknd.pixora/oauth_webview_proxy"
         private const val DOWNLOAD_CHANNEL = "io.github.yoisakiknd.pixora/downloads"
         private const val DIRECTORY_REQUEST_CODE = 4102
         private const val LEGACY_STORAGE_PERMISSION_REQUEST_CODE = 4103

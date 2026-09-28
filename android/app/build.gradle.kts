@@ -63,3 +63,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // 仅为登录 WebView 设置进程内 HTTP 代理，不修改系统代理。
+    implementation("androidx.webkit:webkit:1.15.0")
+}

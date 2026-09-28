@@ -130,6 +130,34 @@ void main() {
   });
 
   group('SystemProxyResolver', () {
+    test('解析环境变量中的 HTTP 代理 URL', () {
+      expect(
+        SystemProxyResolver.normalize('http://127.0.0.1:7890'),
+        '127.0.0.1:7890',
+      );
+      expect(
+        SystemProxyResolver.normalize('http://proxy.local'),
+        'proxy.local:80',
+      );
+      expect(
+        SystemProxyResolver.normalize('socks5://proxy.local:1080'),
+        isNull,
+      );
+      expect(
+        SystemProxyResolver.normalize('http://user:pass@proxy.local:7890'),
+        isNull,
+      );
+    });
+
+    test('解析 Windows 按协议配置的代理', () {
+      expect(
+        SystemProxyResolver.normalize(
+          'http=127.0.0.1:7890;https=127.0.0.1:7891',
+        ),
+        '127.0.0.1:7890',
+      );
+    });
+
     test('未配置系统代理时返回 null 或可解析的串', () {
       // 测试环境通常没有系统代理；有的话也必须是 host:port 形状。
       final resolved = SystemProxyResolver.resolve();

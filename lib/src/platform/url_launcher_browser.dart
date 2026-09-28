@@ -10,9 +10,7 @@ import '../api/pixiv_exception.dart';
 /// * Android：`inAppBrowserView` 即 Chrome Custom Tabs —— 与 Shaft 一致。
 /// * Windows：`externalApplication` 拉起用户默认浏览器（Edge/Chrome）。
 ///
-/// **刻意不用内嵌 WebView。** 内嵌浏览器没有真实指纹、没有用户已有的 cookie，
-/// pixiv 的 reCAPTCHA 触发率显著更高 —— 这正是 Shaft 改用 Custom Tabs 要规避的。
-/// PixEz 用的 `webview_flutter` 在 Windows 上更是根本没有实现。
+/// Android 应用内 WebView 登录由另一个 launcher 实现；这里保留系统浏览器入口。
 class SystemBrowserLauncher implements AuthorizationLauncher {
   const SystemBrowserLauncher();
 

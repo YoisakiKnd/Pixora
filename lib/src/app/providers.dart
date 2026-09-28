@@ -64,25 +64,25 @@ final proxyControllerProvider = ChangeNotifierProvider<ProxyController>((ref) {
           ),
     ),
   );
-  // 首帧就要拿到代理，否则首个请求会走直连。
-  unawaited(controller.load());
   return controller;
 });
 
 /// 当前生效的代理串（应用内设置 > 系统代理 > 直连）。
 ///
-/// 单独抽成 provider 是为了让 [pixivClientsProvider] 只依赖**值**，而不是
-/// 依赖整个 `ProxyController`。ProxyController 是 ChangeNotifier，`load()`
-/// 完成、保存设置都会 notifyListeners —— 直接 watch 它会让整套 Dio 客户端
-/// 被反复重建（丢弃连接池、重建拦截器），代价远大于收益。
+/// 单独抽成 provider 是为了只在代理地址真正变化时替换连接池；
+/// `ProxyController` 的其他通知不应影响网络客户端。
 final effectiveProxyProvider = Provider<String?>(
   (ref) => ref.watch(proxyControllerProvider).effectiveProxy,
 );
 
 final pixivClientsProvider = Provider<PixivClients>((ref) {
-  // 只在代理**值**变化时重建（Provider 用 == 判定依赖是否变化）。
-  final proxy = ref.watch(effectiveProxyProvider);
+  // 客户端及其 TokenRefresher 必须跨代理切换保持同一实例。重建客户端会连带
+  // 销毁 AuthService，丢失正在等待的 OAuth 回调和已恢复的登录态。
+  final proxy = ref.read(effectiveProxyProvider);
   final clients = buildPixivClients(proxy: proxy);
+  ref.listen<String?>(effectiveProxyProvider, (previous, next) {
+    if (previous != next) clients.updateProxy(next);
+  });
   ref.onDispose(clients.dispose);
   return clients;
 });

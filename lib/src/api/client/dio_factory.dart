@@ -43,6 +43,15 @@ class PixivClients {
 
   set language(PixivLanguage value) => headerInterceptor.language = value;
 
+  /// 代理变化时只更换底层连接池，保留 token、刷新器和认证拦截器。
+  /// 旧连接必须关闭，否则 keep-alive 可能继续沿用旧的网络路径。
+  void updateProxy(String? proxy) {
+    for (final dio in [oauthDio, apiDio, imageDio]) {
+      dio.httpClientAdapter.close(force: true);
+      configureTransport(dio, proxy: proxy);
+    }
+  }
+
   Future<void> dispose() async {
     oauthDio.close(force: true);
     apiDio.close(force: true);

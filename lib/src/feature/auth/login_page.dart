@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/app_navigator.dart';
 import '../../app/providers.dart';
+import '../../platform/android_webview_authorization_launcher.dart';
 import '../../widget/user_hint.dart';
 import 'manual_token_page.dart';
 
@@ -20,10 +22,20 @@ class LoginPage extends ConsumerStatefulWidget {
 class _LoginPageState extends ConsumerState<LoginPage> {
   bool _launching = false;
 
-  Future<void> _startOAuth({bool signUp = false}) async {
+  Future<void> _startOAuth({bool signUp = false, bool inApp = false}) async {
     setState(() => _launching = true);
     try {
-      await ref.read(authServiceProvider).beginAuthorization(signUp: signUp);
+      await ref
+          .read(authServiceProvider)
+          .beginAuthorization(
+            signUp: signUp,
+            launcher: inApp
+                ? AndroidWebViewAuthorizationLauncher(
+                    context,
+                    proxy: ref.read(effectiveProxyProvider),
+                  )
+                : null,
+          );
     } catch (_) {
       // 失败由全局认证反馈统一展示。
     } finally {
@@ -72,15 +84,29 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               FilledButton.icon(
                 onPressed: (_launching || !canOAuth)
                     ? null
-                    : () => _startOAuth(),
+                    : () => _startOAuth(inApp: Platform.isAndroid),
                 icon: const Icon(Icons.open_in_browser),
-                label: const Text('在浏览器中登录'),
+                label: Text(Platform.isAndroid ? '在应用内登录' : '在浏览器中登录'),
               ),
+              if (Platform.isAndroid) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _launching ? null : () => _startOAuth(),
+                  child: const Text('使用系统浏览器登录'),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '应用内登录会使用下方设置的 HTTP 代理。若系统浏览器显示“已被阻止”，请在网络代理设置中填写代理地址。',
+                  style: theme.textTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+              ],
               const SizedBox(height: 8),
               TextButton(
                 onPressed: (_launching || !canOAuth)
                     ? null
-                    : () => _startOAuth(signUp: true),
+                    : () =>
+                          _startOAuth(signUp: true, inApp: Platform.isAndroid),
                 child: const Text('没有账号？注册'),
               ),
               const Divider(height: 32),
@@ -91,11 +117,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 icon: const Icon(Icons.vpn_key_outlined),
                 label: const Text('使用 refresh_token 登录'),
               ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () => AppNavigator.openProxySettings(context),
+                icon: const Icon(Icons.network_check_outlined),
+                label: const Text('网络代理设置'),
+              ),
               const SizedBox(height: 24),
               Text(
-                // 走系统浏览器而不是内嵌 WebView，是为了带上真实浏览器指纹和
-                // 已有 cookie，显著降低验证码触发率。
-                '登录页由 pixiv 官方提供，本应用不会接触你的账号密码。',
+                '登录表单由 pixiv 官方网页提供，Pixora 不保存账号密码。',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.outline,

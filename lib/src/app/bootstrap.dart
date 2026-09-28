@@ -41,6 +41,10 @@ Future<BootstrapResult> bootstrap() async {
 
   final container = ProviderContainer();
 
+  // 必须先恢复网络配置，再构建 API 与认证服务。否则首次读取先使用直连，
+  // 随后的代理 load() 会在 OAuth 进行中重置认证服务。
+  await container.read(proxyControllerProvider).load();
+
   // 主题与 API 语言要在首屏构建前恢复，避免明暗主题闪烁，也让首个请求就带上
   // 用户选择的语言头。
   await container.read(settingsControllerProvider).load();

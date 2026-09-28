@@ -95,8 +95,8 @@ class PixivApp extends ConsumerWidget {
           case AuthAttemptStage.waitingForBrowser:
             feedback.info(
               key: 'auth',
-              title: '等待浏览器完成登录',
-              message: '完成后会自动返回 Pixora 并继续验证。',
+              title: '等待 Pixiv 授权',
+              message: '若出现安全设置确认页，请完成确认；授权完成后会自动返回。',
               duration: const Duration(seconds: 8),
             );
           case AuthAttemptStage.verifying:
@@ -113,8 +113,10 @@ class PixivApp extends ConsumerWidget {
           message: '欢迎回来，${account.name}',
         );
       case AuthAttemptFailed(:final error):
-        if (error is PixivAuthException &&
-            error.reason == AuthFailureReason.malformedInput) {
+        if ((error is PixivAuthException &&
+                error.reason == AuthFailureReason.malformedInput) ||
+            (error is PixivNetworkException &&
+                error.kind == NetworkFailureKind.cancelled)) {
           feedback.dismiss(key: 'auth');
           return;
         }

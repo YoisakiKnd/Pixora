@@ -89,7 +89,9 @@ class _ProxySettingsPageState extends ConsumerState<ProxySettingsPage> {
             icon: Icons.info_outline,
             title: '为什么需要单独设置',
             body:
-                '应用底层不读取系统代理。若你已开启系统代理 / VPN 但仍无法加载，请在下方手动填写代理地址。VPN 的 TUN / 全局模式无需填写。',
+                '若系统代理 / VPN 已开启但应用仍无法加载，可在下方填写 HTTP 代理地址。'
+                '此设置作用于 Pixora 的 API、图片和应用内登录页；系统浏览器仍使用自身的网络设置。'
+                'VPN 的 TUN / 全局模式无需填写。',
             tone: UserHintTone.info,
           ),
           const SizedBox(height: 12),
