@@ -31,6 +31,8 @@ class _ProxySettingsPageState extends ConsumerState<ProxySettingsPage> {
       text: settings.port > 0 ? '${settings.port}' : '',
     );
     _enabled = settings.enabled;
+    // 用户可能刚在系统里改过代理再进来看，进页时重新检测一次。
+    ref.read(proxyControllerProvider).refreshSystemProxy();
   }
 
   @override
@@ -101,7 +103,7 @@ class _ProxySettingsPageState extends ConsumerState<ProxySettingsPage> {
               children: [
                 SwitchListTile(
                   title: const Text('启用自定义代理'),
-                  subtitle: Text(_sourceLabel(source)),
+                  subtitle: Text(_sourceLabel(source, controller.systemProxy)),
                   value: _enabled,
                   onChanged: (value) => setState(() => _enabled = value),
                 ),
@@ -174,9 +176,10 @@ class _ProxySettingsPageState extends ConsumerState<ProxySettingsPage> {
     );
   }
 
-  static String _sourceLabel(ProxySource source) => switch (source) {
-    ProxySource.manual => '当前使用应用内代理',
-    ProxySource.system => '当前跟随系统代理',
-    ProxySource.none => '当前直连（未检测到系统代理）',
-  };
+  static String _sourceLabel(ProxySource source, String? systemProxy) =>
+      switch (source) {
+        ProxySource.manual => '当前使用应用内代理',
+        ProxySource.system => '当前跟随系统代理 $systemProxy',
+        ProxySource.none => '当前直连（未检测到可用的 HTTP 系统代理）',
+      };
 }

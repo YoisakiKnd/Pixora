@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -68,6 +69,15 @@ class MainActivity : FlutterActivity() {
         }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
+            SYSTEM_PROXY_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getSystemProxy" -> result.success(systemProxy())
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
             DOWNLOAD_CHANNEL,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -91,6 +101,37 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /**
+     * 当前网络的 HTTP 代理（Wi-Fi 手动代理或全局代理）。
+     *
+     * Dart 的 HttpClient 不读 Android 系统代理，进程环境变量里也没有，只能从
+     * 这里取。PAC 自动配置无法转换成固定的 host:port，按无代理处理。
+     */
+    private fun systemProxy(): Map<String, Any>? {
+        try {
+            val info = getSystemService(ConnectivityManager::class.java)?.defaultProxy
+            if (info != null) {
+                val host = info.host
+                val port = info.port
+                return if (
+                    info.pacFileUrl == Uri.EMPTY &&
+                    !host.isNullOrBlank() &&
+                    port in 1..65535
+                ) {
+                    mapOf("host" to host, "port" to port)
+                } else {
+                    null
+                }
+            }
+        } catch (ignored: SecurityException) {
+            // 个别 ROM 限制读取网络信息时退回系统属性。
+        }
+        val host = System.getProperty("http.proxyHost")
+        val port = System.getProperty("http.proxyPort")?.toIntOrNull()
+        if (host.isNullOrBlank() || port == null || port !in 1..65535) return null
+        return mapOf("host" to host, "port" to port)
     }
 
     private fun pickDirectory(result: MethodChannel.Result) {
@@ -456,6 +497,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val WEBVIEW_PROXY_CHANNEL = "io.github.yoisakiknd.pixora/oauth_webview_proxy"
         private const val DOWNLOAD_CHANNEL = "io.github.yoisakiknd.pixora/downloads"
+        private const val SYSTEM_PROXY_CHANNEL = "io.github.yoisakiknd.pixora/system_proxy"
         private const val DIRECTORY_REQUEST_CODE = 4102
         private const val LEGACY_STORAGE_PERMISSION_REQUEST_CODE = 4103
         private const val DIRECTORY_MIME = "vnd.android.document/directory"

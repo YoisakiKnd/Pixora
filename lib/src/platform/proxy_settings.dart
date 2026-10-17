@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:win32_registry/win32_registry.dart';
 
 /// 代理来源。用于让 UI 区分「用户显式填的」与「跟随系统」。
@@ -59,10 +60,35 @@ class ProxySettings {
 class SystemProxyResolver {
   const SystemProxyResolver._();
 
-  /// 读取当前系统代理，未启用或读取失败时返回 null。
+  static const _androidChannel = MethodChannel(
+    'io.github.yoisakiknd.pixora/system_proxy',
+  );
+
+  /// 读取当前系统代理（含 Android），未启用或读取失败时返回 null。
+  ///
+  /// Android 的 Wi-Fi / 全局代理**不会**出现在进程环境变量里，只能从
+  /// `ConnectivityManager.getDefaultProxy()` 读，必须走平台通道，因此是异步的。
+  static Future<String?> resolveCurrent() async {
+    if (!Platform.isAndroid) return resolve();
+    try {
+      final result = await _androidChannel.invokeMapMethod<String, Object?>(
+        'getSystemProxy',
+      );
+      final host = result?['host'];
+      final port = result?['port'];
+      if (host is! String || port is! int) return null;
+      return normalize('$host:$port');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// 同步读取 Windows 注册表 / 环境变量里的系统代理。Android 请用
+  /// [resolveCurrent]。
   static String? resolve() {
     if (Platform.isWindows) return _resolveWindows();
-    // Android 的系统代理由平台注入到 `http_proxy` 环境变量，dart:io 能读到。
     return _resolveFromEnvironment();
   }
 
@@ -93,26 +119,31 @@ class SystemProxyResolver {
   }
 
   /// Windows 的 ProxyServer 可能是 `host:port`，也可能是
-  /// `http=host:port;https=host:port` 形式。取第一个可用的。
+  /// `http=host:port;https=host:port;socks=host:port` 形式。
+  ///
+  /// 多协议形式只取 http / https 段：HttpClient 只会说 HTTP 代理协议，把
+  /// `socks=` 的地址当 HTTP 代理用，所有请求都会连接失败 —— 只配了 SOCKS
+  /// 时宁可返回 null 走直连（TUN / VPN 模式下直连本来就通）。
   static String? normalize(String? raw) {
     if (raw == null) return null;
     var value = raw.trim();
     if (value.isEmpty) return null;
 
     if (value.contains('=')) {
-      // 多协议形式：优先 https / http 段。
-      final parts = value.split(';');
-      String? fallback;
-      for (final part in parts) {
+      String? found;
+      for (final part in value.split(';')) {
         final index = part.indexOf('=');
         if (index <= 0) continue;
         final scheme = part.substring(0, index).trim().toLowerCase();
         final target = part.substring(index + 1).trim();
         if (target.isEmpty) continue;
-        if (scheme == 'https' || scheme == 'http') return target;
-        fallback ??= target;
+        if (scheme == 'https' || scheme == 'http') {
+          found = target;
+          break;
+        }
       }
-      value = fallback ?? '';
+      if (found == null) return null;
+      value = found;
     }
 
     if (value.isEmpty) return null;

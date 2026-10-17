@@ -17,12 +17,21 @@ abstract interface class ProxyPreferencesRepository {
 /// SettingsController 会形成循环依赖。拆开后依赖方向是单向的：
 /// proxy → clients → settings。
 class ProxyController extends ChangeNotifier {
-  ProxyController(this._repository);
+  ProxyController(
+    this._repository, {
+    Future<String?> Function()? systemProxyResolver,
+  }) : _resolveSystemProxy =
+           systemProxyResolver ?? SystemProxyResolver.resolveCurrent;
 
   final ProxyPreferencesRepository _repository;
+  final Future<String?> Function() _resolveSystemProxy;
 
   ProxySettings _settings = ProxySettings.disabled;
   bool _loaded = false;
+
+  /// 最近一次读到的系统代理。Android 只能异步读取，这里缓存下来，
+  /// 由 [load] 和 [refreshSystemProxy]（应用回到前台时）更新。
+  String? _systemProxy;
 
   ProxySettings get settings => _settings;
   bool get isLoaded => _loaded;
@@ -34,20 +43,43 @@ class ProxyController extends ChangeNotifier {
   String? get effectiveProxy {
     final manual = _settings.authority;
     if (manual != null) return manual;
-    return SystemProxyResolver.resolve();
+    return _systemProxy;
   }
+
+  /// 当前系统代理（不论是否被手动设置覆盖），供设置页展示。
+  String? get systemProxy => _systemProxy;
 
   /// 当前代理的来源，供设置页展示。
   ProxySource get source {
     if (_settings.authority != null) return ProxySource.manual;
-    if (SystemProxyResolver.resolve() != null) return ProxySource.system;
+    if (_systemProxy != null) return ProxySource.system;
     return ProxySource.none;
   }
 
   Future<void> load() async {
     _settings = await _repository.load();
+    _systemProxy = await _safeResolve();
     _loaded = true;
     notifyListeners();
+  }
+
+  /// 重新读取系统代理；只有值变化时才通知，避免无谓地重建连接池。
+  ///
+  /// 用户常在后台切换 Wi-Fi 代理或 Clash 的系统代理开关，回到应用时调用。
+  Future<void> refreshSystemProxy() async {
+    final next = await _safeResolve();
+    if (next == _systemProxy) return;
+    _systemProxy = next;
+    notifyListeners();
+  }
+
+  Future<String?> _safeResolve() async {
+    try {
+      return await _resolveSystemProxy();
+    } catch (_) {
+      // 读不到系统代理就当没有，不能因此影响启动。
+      return null;
+    }
   }
 
   Future<void> update(ProxySettings value) async {

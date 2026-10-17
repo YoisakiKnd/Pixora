@@ -49,6 +49,14 @@ Future<BootstrapResult> bootstrap() async {
   // 随后的代理 load() 会在 OAuth 进行中重置认证服务。
   await container.read(proxyControllerProvider).load();
 
+  // 回到前台时重新检测系统代理：用户常在后台切换 Wi-Fi 代理或 Clash 的
+  // 系统代理开关。值没变不会通知，不会无谓地重建连接池。
+  // 监听器注册在 WidgetsBinding 上，随应用常驻，无需保留引用。
+  AppLifecycleListener(
+    onResume: () =>
+        unawaited(container.read(proxyControllerProvider).refreshSystemProxy()),
+  );
+
   // 主题与 API 语言要在首屏构建前恢复，避免明暗主题闪烁，也让首个请求就带上
   // 用户选择的语言头。
   await container.read(settingsControllerProvider).load();

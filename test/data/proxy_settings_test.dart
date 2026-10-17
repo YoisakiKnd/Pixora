@@ -129,6 +129,54 @@ void main() {
     });
   });
 
+  group('ProxyController 系统代理缓存', () {
+    test('未手动设置时使用系统代理，手动设置优先', () async {
+      final controller = ProxyController(
+        _FakeRepository(),
+        systemProxyResolver: () async => '10.0.0.2:8080',
+      );
+      await controller.load();
+      expect(controller.effectiveProxy, '10.0.0.2:8080');
+      expect(controller.source, ProxySource.system);
+
+      await controller.update(
+        const ProxySettings(host: '127.0.0.1', port: 7890, enabled: true),
+      );
+      expect(controller.effectiveProxy, '127.0.0.1:7890');
+      expect(controller.systemProxy, '10.0.0.2:8080');
+    });
+
+    test('refreshSystemProxy 只在值变化时通知', () async {
+      String? system = '10.0.0.2:8080';
+      final controller = ProxyController(
+        _FakeRepository(),
+        systemProxyResolver: () async => system,
+      );
+      await controller.load();
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      await controller.refreshSystemProxy();
+      expect(notifications, 0, reason: '值没变不应触发连接池重建');
+
+      system = null;
+      await controller.refreshSystemProxy();
+      expect(notifications, 1);
+      expect(controller.effectiveProxy, isNull);
+      expect(controller.source, ProxySource.none);
+    });
+
+    test('读取系统代理失败按无代理处理，不影响加载', () async {
+      final controller = ProxyController(
+        _FakeRepository(),
+        systemProxyResolver: () async => throw StateError('channel down'),
+      );
+      await controller.load();
+      expect(controller.isLoaded, isTrue);
+      expect(controller.effectiveProxy, isNull);
+    });
+  });
+
   group('SystemProxyResolver', () {
     test('解析环境变量中的 HTTP 代理 URL', () {
       expect(
@@ -146,6 +194,18 @@ void main() {
       expect(
         SystemProxyResolver.normalize('http://user:pass@proxy.local:7890'),
         isNull,
+      );
+    });
+
+    test('只配置了 SOCKS 时不当作 HTTP 代理使用', () {
+      // HttpClient 只支持 HTTP 代理；把 SOCKS 端口当 HTTP 代理会让所有请求失败。
+      expect(SystemProxyResolver.normalize('socks=127.0.0.1:7891'), isNull);
+      expect(SystemProxyResolver.normalize('ftp=127.0.0.1:21'), isNull);
+      expect(
+        SystemProxyResolver.normalize(
+          'socks=127.0.0.1:7891;https=127.0.0.1:7890',
+        ),
+        '127.0.0.1:7890',
       );
     });
 

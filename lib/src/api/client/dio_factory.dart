@@ -44,10 +44,13 @@ class PixivClients {
   set language(PixivLanguage value) => headerInterceptor.language = value;
 
   /// 代理变化时只更换底层连接池，保留 token、刷新器和认证拦截器。
-  /// 旧连接必须关闭，否则 keep-alive 可能继续沿用旧的网络路径。
+  ///
+  /// 旧连接池**优雅关闭**而不是强制断开：已发出的请求（尤其是几十 MB 的原图
+  /// 下载）在旧连接上跑完，之后新请求一律走新连接池，不会再复用旧的
+  /// keep-alive 连接。强制关闭会让切代理的那一刻所有进行中的下载直接失败。
   void updateProxy(String? proxy) {
     for (final dio in [oauthDio, apiDio, imageDio]) {
-      dio.httpClientAdapter.close(force: true);
+      dio.httpClientAdapter.close();
       configureTransport(dio, proxy: proxy);
     }
   }
