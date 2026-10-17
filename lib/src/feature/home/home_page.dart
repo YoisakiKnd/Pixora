@@ -6,6 +6,7 @@ import '../../api/pixiv_api.dart';
 import '../../app/providers.dart';
 import '../../data/auth/auth_state.dart';
 import '../../widget/pixiv_image.dart';
+import '../../widget/scroll_to_top.dart';
 import '../../widget/user_hint.dart';
 import '../auth/login_page.dart';
 import '../illust/illust_grid.dart';
@@ -39,23 +40,57 @@ class _HomePageState extends ConsumerState<HomePage> {
   RankingMode? _rankingMode;
   DiscoverSection _discoverSection = DiscoverSection.recommended;
 
+  /// 访问过的标签。未访问的标签不构建 —— 启动时只请求发现页，
+  /// 动态和排行等用户点进去再加载，省掉两组首屏请求和图片下载。
+  final Set<int> _visited = {0};
+
+  final List<ScrollToTopController> _reselect = List.generate(
+    3,
+    (_) => ScrollToTopController(),
+  );
+
+  @override
+  void dispose() {
+    for (final controller in _reselect) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _select(int value) {
+    if (value == _index) {
+      _reselect[value].trigger();
+      return;
+    }
+    setState(() {
+      _index = value;
+      _visited.add(value);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final userId = ref.watch(currentUserIdProvider);
     final authState = ref.watch(authStateProvider).valueOrNull;
     final account = authState?.accountOrNull;
-    final settings = ref.watch(settingsControllerProvider);
-    final rankingModes = settings.rankingModes;
+    // 只订阅首页真正用到的两个字段，改主题 / 下载偏好等不重建首页。
+    final rankingModes = ref.watch(
+      settingsControllerProvider.select((s) => s.rankingModes),
+    );
+    final rankingConfigured = ref.watch(
+      settingsControllerProvider.select((s) => s.rankingPreferencesConfigured),
+    );
     final rankingMode = rankingModes.contains(_rankingMode)
         ? _rankingMode!
         : rankingModes.first;
+    Widget lazy(int index, Widget Function() build) => ScrollToTopScope(
+      controller: _reselect[index],
+      child: _visited.contains(index) ? build() : const SizedBox.shrink(),
+    );
     final pages = <Widget>[
-      _discoverTab(),
-      _followTab(),
-      _rankingTab(
-        rankingMode,
-        configured: settings.rankingPreferencesConfigured,
-      ),
+      lazy(0, _discoverTab),
+      lazy(1, _followTab),
+      lazy(2, () => _rankingTab(rankingMode, configured: rankingConfigured)),
     ];
 
     return LayoutBuilder(
@@ -72,7 +107,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 onSelected: (section) =>
                     setState(() => _discoverSection = section),
               ),
-            if (_index == 2 && settings.rankingPreferencesConfigured)
+            if (_index == 2 && rankingConfigured)
               _RankingChips(
                 modes: rankingModes,
                 selected: rankingMode,
@@ -134,8 +169,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     NavigationRail(
                       selectedIndex: _index,
                       labelType: NavigationRailLabelType.all,
-                      onDestinationSelected: (value) =>
-                          setState(() => _index = value),
+                      onDestinationSelected: _select,
                       destinations: const [
                         NavigationRailDestination(
                           icon: Icon(Icons.explore_outlined),
@@ -163,8 +197,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               ? null
               : NavigationBar(
                   selectedIndex: _index,
-                  onDestinationSelected: (value) =>
-                      setState(() => _index = value),
+                  onDestinationSelected: _select,
                   destinations: const [
                     NavigationDestination(
                       icon: Icon(Icons.explore_outlined),
@@ -252,11 +285,49 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 }
 
-class _ActivityTab extends ConsumerWidget {
+class _ActivityTab extends ConsumerStatefulWidget {
   const _ActivityTab();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ActivityTab> createState() => _ActivityTabState();
+}
+
+class _ActivityTabState extends ConsumerState<_ActivityTab>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 3, vsync: this);
+
+  /// 每个子标签一个信号源：底栏的「再次点击」只转发给当前子标签，
+  /// 后台保活的另外两个列表不跟着滚动或刷新。
+  final List<ScrollToTopController> _inner = List.generate(
+    3,
+    (_) => ScrollToTopController(),
+  );
+  ScrollToTopController? _outer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final outer = ScrollToTopScope.maybeOf(context);
+    if (outer != _outer) {
+      _outer?.removeListener(_forward);
+      _outer = outer?..addListener(_forward);
+    }
+  }
+
+  @override
+  void dispose() {
+    _outer?.removeListener(_forward);
+    _tabs.dispose();
+    for (final controller in _inner) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _forward() => _inner[_tabs.index].trigger();
+
+  @override
+  Widget build(BuildContext context) {
     final userId = ref.watch(currentUserIdProvider);
     if (userId == null) {
       return const UserHint(
@@ -269,21 +340,27 @@ class _ActivityTab extends ConsumerWidget {
       );
     }
 
-    return DefaultTabController(
-      length: 3,
-      child: Column(
-        children: [
-          const TabBar(
-            tabs: [
-              Tab(text: '动态'),
-              Tab(text: '收藏'),
-              Tab(text: '关注'),
-            ],
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                IllustGridView(
+    return Column(
+      children: [
+        TabBar(
+          controller: _tabs,
+          // 点已选中的子标签同样视为「再次点击」。
+          onTap: (index) {
+            if (!_tabs.indexIsChanging) _inner[index].trigger();
+          },
+          tabs: const [
+            Tab(text: '动态'),
+            Tab(text: '收藏'),
+            Tab(text: '关注'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabs,
+            children: [
+              ScrollToTopScope(
+                controller: _inner[0],
+                child: IllustGridView(
                   emptyHint: '关注的画师还没有新作品。可去发现页看看推荐',
                   keepAlive: true,
                   createPaginator: (api) => Paginator<Illust>(
@@ -292,13 +369,19 @@ class _ActivityTab extends ConsumerWidget {
                     idOf: (item) => item.id,
                   ),
                 ),
-                _BookmarkListView(userId: userId),
-                FollowingListView(userId: userId, keepAlive: true),
-              ],
-            ),
+              ),
+              ScrollToTopScope(
+                controller: _inner[1],
+                child: _BookmarkListView(userId: userId),
+              ),
+              ScrollToTopScope(
+                controller: _inner[2],
+                child: FollowingListView(userId: userId, keepAlive: true),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -471,27 +554,27 @@ class _DiscoverChips extends StatelessWidget {
   final bool includeMypixiv;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-    child: SingleChildScrollView(
+  Widget build(BuildContext context) => SizedBox(
+    height: 48,
+    child: ListView(
       scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final section in DiscoverSection.values)
-            if (section != DiscoverSection.mypixiv || includeMypixiv) ...[
-              ChoiceChip(
-                label: Text(section.label),
-                selected: section == selected,
-                onSelected: (_) => onSelected(section),
-              ),
-              const SizedBox(width: 8),
-            ],
-        ],
-      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      children: [
+        for (final section in DiscoverSection.values)
+          if (section != DiscoverSection.mypixiv || includeMypixiv) ...[
+            ChoiceChip(
+              label: Text(section.label),
+              selected: section == selected,
+              onSelected: (_) => onSelected(section),
+            ),
+            const SizedBox(width: 8),
+          ],
+      ],
     ),
   );
 }
 
+/// 排行榜切换：一排 chip，一次点击即可切换（下拉框需要点两次）。
 class _RankingChips extends StatelessWidget {
   const _RankingChips({
     required this.modes,
@@ -505,40 +588,31 @@ class _RankingChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final restricted = selected.isRestricted;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-      child: DropdownButtonFormField<RankingMode>(
-        initialValue: selected,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: '选择排行榜',
-          prefixIcon: Icon(
-            restricted
-                ? Icons.no_adult_content_outlined
-                : Icons.emoji_events_outlined,
-          ),
-          border: const OutlineInputBorder(),
-          isDense: true,
-        ),
-        items: [
-          for (final mode in modes)
-            DropdownMenuItem(
-              value: mode,
-              child: Row(
-                children: [
-                  Expanded(child: Text(mode.label)),
-                  if (mode.isRestricted)
-                    const Text(
-                      '需账号允许 R18',
-                      style: TextStyle(fontSize: 11, color: Colors.redAccent),
-                    ),
-                ],
-              ),
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        itemCount: modes.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final mode = modes[index];
+          return Tooltip(
+            message: mode.isRestricted ? '需账号允许 R18 内容' : mode.label,
+            child: ChoiceChip(
+              label: Text(mode.label),
+              avatar: mode.isRestricted
+                  ? Icon(
+                      Icons.no_adult_content_outlined,
+                      size: 16,
+                      color: theme.colorScheme.error,
+                    )
+                  : null,
+              selected: mode == selected,
+              onSelected: (_) => onSelected(mode),
             ),
-        ],
-        onChanged: (mode) {
-          if (mode != null) onSelected(mode);
+          );
         },
       ),
     );

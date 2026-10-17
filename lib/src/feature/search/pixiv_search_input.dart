@@ -36,6 +36,15 @@ final class PixivSearchInput {
 
   static final _positiveInteger = RegExp(r'^\d+$');
 
+  /// 把输入拆成「前缀 + 最后一个词」。
+  ///
+  /// pixiv 搜索支持空格分隔多个标签；整串送去补全基本拿不到结果，
+  /// 补全只针对正在输入的最后一个词，选中后替换它。前缀保留末尾空白。
+  static (String prefix, String token) splitLastToken(String input) {
+    final index = input.lastIndexOf(RegExp(r'\s'));
+    return (input.substring(0, index + 1), input.substring(index + 1));
+  }
+
   static SearchIntent resolve(String input, SearchKind kind) {
     final value = input.trim();
     if (value.isEmpty) {

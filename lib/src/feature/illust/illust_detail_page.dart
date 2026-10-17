@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../app/app_navigator.dart';
 import '../../api/pixiv_api.dart';
 import '../../app/providers.dart';
+import '../../widget/display_format.dart';
 import '../../widget/pixora_colors.dart';
 import '../../platform/url_launcher_browser.dart';
 import '../../widget/operation_feedback.dart';
@@ -274,11 +275,9 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
   void _openViewer(int page) {
     final illust = _illust;
     if (illust == null) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => IllustImageViewer(illust: illust, initialPage: page),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(IllustImageViewer.route(illust, initialPage: page));
   }
 
   void _handleMoreAction(_IllustMoreAction action) {
@@ -390,6 +389,11 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
                           previewUrl: pageImages[index].preview,
                           originalUrl: pageImages[index].original,
                           aspectRatio: illust.aspectRatio,
+                          // 首页用列表里已缓存的缩略图垫底，点进来立即有图。
+                          placeholderUrl: index == 0
+                              ? illust.imageUrls.medium
+                              : null,
+                          adaptAspectRatio: index > 0,
                         ),
                       ),
                     ),
@@ -442,16 +446,37 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
                     const SizedBox(height: 12),
 
                     Wrap(
-                      spacing: 12,
+                      spacing: 14,
+                      runSpacing: 6,
                       children: [
                         _Stat(
                           icon: Icons.visibility_outlined,
-                          value: illust.totalView,
+                          label: DisplayFormat.count(illust.totalView),
+                          tooltip: '浏览 ${illust.totalView}',
                         ),
                         _Stat(
                           icon: Icons.favorite_border,
-                          value: illust.totalBookmarks,
+                          label: DisplayFormat.count(illust.totalBookmarks),
+                          tooltip: '收藏 ${illust.totalBookmarks}',
                         ),
+                        if (illust.totalComments case final comments?)
+                          _Stat(
+                            icon: Icons.chat_bubble_outline,
+                            label: DisplayFormat.count(comments),
+                            tooltip: '评论 $comments',
+                          ),
+                        if (illust.isMultiPage)
+                          _Stat(
+                            icon: Icons.collections_outlined,
+                            label: '${illust.pageCount}P',
+                            tooltip: '共 ${illust.pageCount} 页',
+                          ),
+                        if (illust.createDate case final date?)
+                          _Stat(
+                            icon: Icons.schedule,
+                            label: DisplayFormat.dateTime(date),
+                            tooltip: '投稿时间',
+                          ),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -494,12 +519,13 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
 
                     if (illust.caption.isNotEmpty) ...[
                       const SizedBox(height: 12),
-                      // caption 是 HTML，这里先做最粗糙的去标签处理。
-                      Text(
-                        illust.caption
-                            .replaceAll(RegExp(r'<br\s*/?>'), '\n')
-                            .replaceAll(RegExp(r'<[^>]+>'), ''),
-                        style: theme.textTheme.bodySmall,
+                      // caption 是 HTML 片段；可选中，方便复制里面的链接和说明。
+                      SelectableText(
+                        DisplayFormat.plainTextFromHtml(illust.caption),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          height: 1.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
 
@@ -808,20 +834,32 @@ class _DetailLabel extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.icon, required this.value});
+  const _Stat({required this.icon, required this.label, this.tooltip});
 
   final IconData icon;
-  final int value;
+  final String label;
+  final String? tooltip;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 16, color: Theme.of(context).colorScheme.outline),
-      const SizedBox(width: 4),
-      Text('$value', style: Theme.of(context).textTheme.bodySmall),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: theme.colorScheme.outline),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+    return tooltip == null
+        ? content
+        : Tooltip(message: tooltip, child: content);
+  }
 }
 
 /// 系列导航条：显示「第 N 话」并提供上一话 / 下一话 / 从头看。

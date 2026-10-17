@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../api/pixiv_constants.dart';
+import '../platform/image_cache_store.dart';
 
 /// pixiv 图片。
 ///
@@ -20,6 +21,7 @@ class PixivImage extends StatelessWidget {
     this.borderRadius,
     this.placeholderWidget,
     this.errorWidget,
+    this.cacheWidth,
   });
 
   final String? url;
@@ -29,6 +31,10 @@ class PixivImage extends StatelessWidget {
   final BorderRadius? borderRadius;
   final Widget? placeholderWidget;
   final Widget? errorWidget;
+
+  /// 解码宽度（物理像素）。列表卡片只有几百像素宽，按原尺寸解码纯属浪费
+  /// 内存；传入后图片在解码阶段就缩到这个宽度。
+  final int? cacheWidth;
 
   /// 图片请求头。UA 引用 [PixivClientProfile.defaults]，避免与 API 头各写一份
   /// 版本号后在升级时漏改其一。
@@ -51,10 +57,14 @@ class PixivImage extends StatelessWidget {
       child = CachedNetworkImage(
         imageUrl: target,
         httpHeaders: headers,
+        cacheManager: ImageCacheStore.thumbnails,
         fit: fit,
         width: width,
         height: height,
-        fadeInDuration: const Duration(milliseconds: 150),
+        memCacheWidth: cacheWidth,
+        fadeInDuration: const Duration(milliseconds: 180),
+        // 默认 1 秒：占位底色会在图片上残留一段灰雾。
+        fadeOutDuration: const Duration(milliseconds: 120),
         placeholder: (_, _) => _placeholder(context, placeholderWidget),
         errorWidget: (_, _, _) => _placeholder(
           context,

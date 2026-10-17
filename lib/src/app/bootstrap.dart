@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../data/db/app_database.dart';
+import '../platform/image_cache_store.dart';
 import '../platform/windows/protocol_registrar.dart';
 import 'diagnostics.dart';
 import 'providers.dart';
@@ -52,8 +56,41 @@ Future<BootstrapResult> bootstrap() async {
   // 从存储恢复登录态。不在这里强制刷新 token —— 那会把启动卡在 loading 上。
   await container.read(authServiceProvider).restore();
 
+  // 图片已改用独立缓存池，旧默认池里的文件不会再被读到，只占磁盘。
+  // 只做一次；放后台，不拖慢首屏。
+  unawaited(_purgeLegacyImageCache(container));
+
   return BootstrapResult(
     container: container,
     protocolRegistered: protocolRegistered,
   );
+}
+
+const _legacyImageCachePurgedKey = 'cache.legacy_image_cache_purged';
+
+Future<void> _purgeLegacyImageCache(ProviderContainer container) async {
+  try {
+    final db = container.read(appDatabaseProvider);
+    final done =
+        await (db.select(db.appKv)
+              ..where((t) => t.key.equals(_legacyImageCachePurgedKey)))
+            .getSingleOrNull();
+    if (done != null) return;
+    await ImageCacheStore.purgeLegacyCache();
+    await db
+        .into(db.appKv)
+        .insertOnConflictUpdate(
+          AppKvCompanion.insert(
+            key: _legacyImageCachePurgedKey,
+            value: const Value('1'),
+          ),
+        );
+  } catch (error, stack) {
+    DiagnosticLog.record(
+      'Legacy image cache purge failed',
+      error: error,
+      stackTrace: stack,
+      tag: 'cache',
+    );
+  }
 }

@@ -8,6 +8,7 @@ import '../../app/providers.dart';
 import '../../data/auth/auth_state.dart';
 import '../../data/db/app_database.dart';
 import '../../data/settings/settings_controller.dart';
+import '../../platform/image_cache_store.dart';
 import '../../platform/proxy_settings.dart';
 import '../../widget/operation_feedback.dart';
 import '../../widget/user_hint.dart';
@@ -151,6 +152,7 @@ class SettingsPage extends ConsumerWidget {
                 value: '$downloadCount 项',
                 onTap: () => AppNavigator.openDownloads(context),
               ),
+              const _ImageCacheTile(),
             ],
           ),
           if (account != null) ...[
@@ -592,6 +594,90 @@ class _SettingsCard extends StatelessWidget {
     clipBehavior: Clip.antiAlias,
     child: Column(children: children),
   );
+}
+
+/// 图片缓存占用与清理。已下载的作品不在缓存里，清理不影响下载。
+class _ImageCacheTile extends ConsumerStatefulWidget {
+  const _ImageCacheTile();
+
+  @override
+  ConsumerState<_ImageCacheTile> createState() => _ImageCacheTileState();
+}
+
+class _ImageCacheTileState extends ConsumerState<_ImageCacheTile> {
+  int? _bytes;
+  bool _clearing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _measure();
+  }
+
+  Future<void> _measure() async {
+    try {
+      final bytes = await ImageCacheStore.diskUsageBytes();
+      if (mounted) setState(() => _bytes = bytes);
+    } catch (_) {
+      // 统计失败只是不显示数字，不影响清理。
+    }
+  }
+
+  Future<void> _clear() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('清除图片缓存？'),
+        content: const Text('浏览过的缩略图和原图需要重新下载。已下载保存的作品不受影响。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('清除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _clearing = true);
+    final feedback = ref.read(operationFeedbackProvider);
+    try {
+      await ImageCacheStore.clear();
+      feedback.success(key: 'image-cache-clear', title: '图片缓存已清除');
+    } catch (error) {
+      feedback.error(
+        key: 'image-cache-clear',
+        title: '清除缓存失败',
+        message: operationErrorMessage(error),
+      );
+    } finally {
+      if (mounted) setState(() => _clearing = false);
+      await _measure();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _bytes;
+    return ListTile(
+      leading: const _SettingIcon(Icons.cleaning_services_outlined),
+      title: const Text('图片缓存'),
+      subtitle: const Text('缩略图保留 14 天、原图保留 7 天，超出上限自动淘汰'),
+      trailing: _clearing
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Text(
+              bytes == null ? '…' : formatBytes(bytes),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+      onTap: _clearing ? null : _clear,
+    );
+  }
 }
 
 class _NavigationTile extends StatelessWidget {

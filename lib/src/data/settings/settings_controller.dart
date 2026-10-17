@@ -197,7 +197,10 @@ class SettingsController extends ChangeNotifier {
   BookmarkButtonCorner get bookmarkButtonCorner => _bookmarkButtonCorner;
   bool get maskR18 => _maskR18;
   bool get rankingPreferencesConfigured => _rankingPreferencesConfigured;
-  List<RankingMode> get rankingModes => List.unmodifiable(_rankingModes);
+
+  /// 返回同一个不可变实例，直到榜单真正改变 —— 这样 `select` 才能靠 `==`
+  /// 判断「没变」，不会因为每次 getter 都 new 一个列表而误触发重建。
+  List<RankingMode> get rankingModes => _rankingModes;
   DownloadPreferences get downloadPreferences => _downloadPreferences;
 
   Future<void> load() async {
@@ -208,7 +211,7 @@ class SettingsController extends ChangeNotifier {
     _bookmarkButtonCorner = preferences.bookmarkButtonCorner;
     _maskR18 = preferences.maskR18;
     _rankingPreferencesConfigured = preferences.rankingPreferencesConfigured;
-    _rankingModes = List.of(preferences.rankingModes);
+    _rankingModes = List.unmodifiable(preferences.rankingModes);
     _downloadPreferences = preferences.downloadPreferences;
     _onLanguageChanged(preferences.pixivLanguage);
     notifyListeners();
@@ -269,7 +272,7 @@ class SettingsController extends ChangeNotifier {
     if (normalized.isEmpty) {
       throw ArgumentError.value(values, 'values', '至少选择一个排行榜');
     }
-    _rankingModes = normalized;
+    _rankingModes = List.unmodifiable(normalized);
     _rankingPreferencesConfigured = true;
     notifyListeners();
     await Future.wait([

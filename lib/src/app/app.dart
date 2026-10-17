@@ -16,21 +16,23 @@ class PixivApp extends ConsumerWidget {
 
   final bool protocolRegistered;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsControllerProvider);
-    const seed = Color(0xFF79A85B);
-    final lightScheme = ColorScheme.fromSeed(
-      seedColor: seed,
-      surface: const Color(0xFFF8FAF5),
-    );
-    final darkScheme = ColorScheme.fromSeed(
-      seedColor: seed,
+  static const _seed = Color(0xFF79A85B);
+
+  // 主题只算一次：ColorScheme.fromSeed 要做色调计算，ThemeData 也不小，
+  // 每次根组件重建都重新生成既浪费，又会让 MaterialApp 误以为主题变了。
+  static final _lightTheme = _theme(
+    ColorScheme.fromSeed(seedColor: _seed, surface: const Color(0xFFF8FAF5)),
+  );
+  static final _darkTheme = _theme(
+    ColorScheme.fromSeed(
+      seedColor: _seed,
       brightness: Brightness.dark,
       surface: const Color(0xFF141812),
-    );
-    final pixoraScheme = ColorScheme.fromSeed(
-      seedColor: seed,
+    ),
+  );
+  static final _pixoraTheme = _theme(
+    ColorScheme.fromSeed(
+      seedColor: _seed,
       surface: const Color(0xFFE8ECDF),
       surfaceContainerLowest: const Color(0xFFF8FAF5),
       surfaceContainerLow: const Color(0xFFF1F4EB),
@@ -38,29 +40,23 @@ class PixivApp extends ConsumerWidget {
       surfaceContainerHigh: const Color(0xFFD5DEC8),
       primaryContainer: const Color(0xFFC8DBB8),
       onPrimaryContainer: const Color(0xFF20301E),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 根组件只关心主题：订阅整个 SettingsController 会让改下载目录、
+    // 排行榜偏好等无关设置也重建整棵 MaterialApp。
+    final appThemeMode = ref.watch(
+      settingsControllerProvider.select((s) => s.themeMode),
     );
-    final (themeMode, theme, darkTheme) = switch (settings.themeMode) {
-      AppThemeMode.system => (
-        ThemeMode.system,
-        _theme(lightScheme),
-        _theme(darkScheme),
-      ),
-      AppThemeMode.light => (
-        ThemeMode.light,
-        _theme(lightScheme),
-        _theme(darkScheme),
-      ),
-      AppThemeMode.dark => (
-        ThemeMode.dark,
-        _theme(lightScheme),
-        _theme(darkScheme),
-      ),
-      AppThemeMode.pixora => (
-        ThemeMode.light,
-        _theme(pixoraScheme),
-        _theme(darkScheme),
-      ),
+    final (themeMode, theme) = switch (appThemeMode) {
+      AppThemeMode.system => (ThemeMode.system, _lightTheme),
+      AppThemeMode.light => (ThemeMode.light, _lightTheme),
+      AppThemeMode.dark => (ThemeMode.dark, _lightTheme),
+      AppThemeMode.pixora => (ThemeMode.light, _pixoraTheme),
     };
+
     final feedback = ref.read(operationFeedbackProvider);
     ref.listen(authAttemptProvider, (previous, next) {
       final attempt = next.valueOrNull;
@@ -70,7 +66,7 @@ class PixivApp extends ConsumerWidget {
       title: 'Pixora',
       debugShowCheckedModeBanner: false,
       theme: theme,
-      darkTheme: darkTheme,
+      darkTheme: _darkTheme,
       themeMode: themeMode,
       scrollBehavior: const _DesktopScrollBehavior(),
       builder: (context, child) => OperationFeedbackHost(
@@ -124,10 +120,30 @@ class PixivApp extends ConsumerWidget {
     }
   }
 
-  ThemeData _theme(ColorScheme scheme) => ThemeData(
+  static ThemeData _theme(ColorScheme scheme) => ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
     scaffoldBackgroundColor: scheme.surface,
+    // Android 跟随预测式返回手势（Manifest 已开启 OnBackInvokedCallback）；
+    // Windows 默认是缩放过渡，改成与 Android 一致的淡入 + 轻微位移。
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+      },
+    ),
+    tabBarTheme: TabBarThemeData(
+      dividerColor: scheme.outlineVariant.withValues(alpha: 0.4),
+      labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: scheme.secondaryContainer,
+      foregroundColor: scheme.onSecondaryContainer,
+      elevation: 2,
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
