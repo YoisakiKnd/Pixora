@@ -297,10 +297,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   : content,
               bottomNavigationBar: useRail
                   ? null
-                  : _FloatingNavBar(
-                      selectedIndex: _index,
-                      onSelected: _select,
-                    ),
+                  : _FloatingNavBar(selectedIndex: _index, onSelected: _select),
             ),
           ),
         );

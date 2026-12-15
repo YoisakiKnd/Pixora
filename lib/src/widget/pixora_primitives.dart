@@ -160,21 +160,13 @@ class _PixoraMarkPainter extends CustomPainter {
       const Color(0xFFD5DEC8),
     );
     rrect(const Rect.fromLTWH(244, 224, 536, 576), 80, const Color(0xFF79A85B));
-    rrect(
-      const Rect.fromLTWH(316, 296, 160, 432),
-      40,
-      const Color(0xFFF4F7EF),
-    );
+    rrect(const Rect.fromLTWH(316, 296, 160, 432), 40, const Color(0xFFF4F7EF));
     canvas.drawCircle(
       const Offset(676, 324),
       52,
       Paint()..color = const Color(0xFFF2D49B),
     );
-    rrect(
-      const Rect.fromLTWH(516, 566, 174, 62),
-      31,
-      const Color(0xEBF4F7EF),
-    );
+    rrect(const Rect.fromLTWH(516, 566, 174, 62), 31, const Color(0xEBF4F7EF));
 
     canvas.restore();
   }

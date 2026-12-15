@@ -46,7 +46,7 @@ void main() {
   test('iOS 书签目录与系统相册目标可编码、恢复并展示', () async {
     const preference = DownloadLocationPreference.iosBookmark(
       bookmark: 'Ym9va21hcmstZGF0YQ==',
-      label: 'iCloud Pixora',
+      label: 'Pixora',
     );
     final restored = DownloadLocationPreference.decode(preference.encode());
     expect(restored, equals(preference));
@@ -54,7 +54,7 @@ void main() {
     final resolved = await storage.resolveLocation(restored);
     expect(resolved.kind, 'iosBookmark');
     expect(resolved.value, 'Ym9va21hcmstZGF0YQ==');
-    expect(resolved.label, 'iCloud Pixora');
+    expect(resolved.label, 'Pixora');
 
     final encoded = await storage.createStoredDestination(
       location: resolved,
@@ -66,9 +66,7 @@ void main() {
     expect(decoded!.kind, 'iosBookmark');
     expect(
       decoded.displayPath,
-      ['iCloud Pixora', '画师A', 'illust', '456_p0.jpg'].join(
-        Platform.pathSeparator,
-      ),
+      ['Pixora', '画师A', 'illust', '456_p0.jpg'].join(Platform.pathSeparator),
     );
   });
 

@@ -624,7 +624,9 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
                               )
                             : const Icon(Icons.download_rounded, size: 19),
                         label: Text(
-                          illust.isMultiPage ? '下载原图 (${illust.pageCount}P)' : '下载原图',
+                          illust.isMultiPage
+                              ? '下载原图 (${illust.pageCount}P)'
+                              : '下载原图',
                         ),
                       ),
                     ),

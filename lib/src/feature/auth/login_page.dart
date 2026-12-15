@@ -147,9 +147,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   ? null
                                   : () => _startOAuth(inApp: supportsInApp),
                               icon: const Icon(Icons.login_rounded),
-                              label: Text(
-                                supportsInApp ? '在应用内登录' : '在浏览器中登录',
-                              ),
+                              label: Text(supportsInApp ? '在应用内登录' : '在浏览器中登录'),
                             ),
                             if (supportsInApp) ...[
                               const SizedBox(height: 10),
