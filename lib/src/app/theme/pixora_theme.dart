@@ -78,11 +78,10 @@ abstract final class PixoraTheme {
         labelLarge: baseText.labelLarge?.copyWith(fontWeight: FontWeight.w600),
       ),
       // Android 跟随预测式返回手势（Manifest 已开启 OnBackInvokedCallback）；
-      // iOS 保留原生边缘右滑返回；Windows 改为与画廊一致的轻盈淡入位移。
+      // iOS 使用默认 Cupertino 边缘右滑返回；Windows 改为与画廊一致的轻盈淡入位移。
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
         },
       ),

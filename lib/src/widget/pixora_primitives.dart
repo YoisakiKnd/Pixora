@@ -70,7 +70,7 @@ class PixoraSectionHeader extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          if (trailing case final trailing?) trailing,
+          ?trailing,
         ],
       ),
     );
