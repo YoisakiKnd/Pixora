@@ -370,9 +370,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
                     originalUrl: pageImages[index].original,
                     aspectRatio: illust.aspectRatio,
                     // 首页用列表里已缓存的缩略图垫底，点进来立即有图。
-                    placeholderUrl: index == 0
-                        ? illust.imageUrls.medium
-                        : null,
+                    placeholderUrl: index == 0 ? illust.imageUrls.medium : null,
                     adaptAspectRatio: index > 0,
                   ),
                 ),
