@@ -13,6 +13,7 @@
 		48B83678DB5F5CF6D6FAB318 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 7918414393A0859117206143 /* LaunchScreen.storyboard */; };
 		7BEB77DAB12F938FCF14E1FF /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4F61DE7574D8267090A9D1E0 /* AppFrameworkInfo.plist */; };
 		2A70B90DF3EB36C15C6D2FEE /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B6323109F193F6777E01EF5 /* RunnerTests.swift */; };
+		2DC9F4BD54A8DA38D66A0D52 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 0E4B7E46004ED16A993EAC2F /* GeneratedPluginRegistrant.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -39,6 +40,8 @@
 		F38FB10DD58E91741323C9D8 /* Generated.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
 		4F61DE7574D8267090A9D1E0 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		3B6323109F193F6777E01EF5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
+		BA6F16A21CB161C7A4B57F20 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
+		0E4B7E46004ED16A993EAC2F /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -99,6 +102,8 @@
 				48E9050310944549E5B342C0 /* Info.plist */,
 				2D63FD2DDB16D56A4B3993D4 /* AppDelegate.swift */,
 				7F41E158F3CAA118C56E399B /* Runner-Bridging-Header.h */,
+				BA6F16A21CB161C7A4B57F20 /* GeneratedPluginRegistrant.h */,
+				0E4B7E46004ED16A993EAC2F /* GeneratedPluginRegistrant.m */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -257,6 +262,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				796F8D283ED38619C701FB31 /* AppDelegate.swift in Sources */,
+				2DC9F4BD54A8DA38D66A0D52 /* GeneratedPluginRegistrant.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
