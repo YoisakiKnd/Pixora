@@ -6,9 +6,12 @@ import '../api/auth/authorization_launcher.dart';
 import '../api/pixiv_constants.dart';
 import '../api/pixiv_exception.dart';
 
-/// Android 登录 WebView。代理覆盖只作用于本应用的 WebView 进程。
-class AndroidWebViewAuthorizationLauncher implements AuthorizationLauncher {
-  AndroidWebViewAuthorizationLauncher(this.context, {this.proxy});
+/// 应用内登录 WebView（Android / iOS）。
+///
+/// 代理覆盖只作用于本应用的 WebView（Android 走 `androidx.webkit.ProxyController`，
+/// iOS 17+ 走 `WKWebsiteDataStore.default().proxyConfigurations`）。
+class InAppWebViewAuthorizationLauncher implements AuthorizationLauncher {
+  InAppWebViewAuthorizationLauncher(this.context, {this.proxy});
 
   static const _proxyChannel = MethodChannel(
     'io.github.yoisakiknd.pixora/oauth_webview_proxy',
@@ -37,6 +40,10 @@ class AndroidWebViewAuthorizationLauncher implements AuthorizationLauncher {
           cause: error,
         );
       }
+    } on MissingPluginException {
+      if (authority != null) {
+        throw const PixivNetworkException(NetworkFailureKind.connection);
+      }
     }
 
     try {
@@ -60,6 +67,8 @@ class AndroidWebViewAuthorizationLauncher implements AuthorizationLauncher {
           await _proxyChannel.invokeMethod<void>('clearProxy');
         } on PlatformException {
           // 登录页已经关闭；清理异常不应覆盖授权结果。
+        } on MissingPluginException {
+          // 忽略。
         }
       }
     }

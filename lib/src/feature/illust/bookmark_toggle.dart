@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/pixiv_api.dart';
 import '../../app/providers.dart';
+import '../../app/theme/pixora_tokens.dart';
 import '../../data/pool/object_pool.dart';
 import '../../widget/pixora_colors.dart';
 
@@ -163,6 +165,11 @@ class _BookmarkButtonState extends ConsumerState<BookmarkButton> {
 
   Future<void> _toggle({required bool private}) async {
     if (_busy) return;
+    if (private) {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.lightImpact();
+    }
     setState(() => _busy = true);
     final result = await toggleBookmark(ref, _current, private: private);
     if (result == true) widget.onBookmarked?.call();
@@ -196,7 +203,7 @@ class _BookmarkButtonState extends ConsumerState<BookmarkButton> {
             : Icons.favorite_border;
         final icon = _busy
             ? SizedBox.square(
-                dimension: 18,
+                dimension: 17,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   color: widget.variant == BookmarkButtonVariant.overlay
@@ -204,7 +211,19 @@ class _BookmarkButtonState extends ConsumerState<BookmarkButton> {
                       : null,
                 ),
               )
-            : Icon(iconData, color: color);
+            : AnimatedSwitcher(
+                duration: PixoraMotion.fast,
+                transitionBuilder: (child, animation) =>
+                    ScaleTransition(scale: animation, child: child),
+                child: Icon(
+                  iconData,
+                  key: ValueKey(iconData),
+                  size: widget.variant == BookmarkButtonVariant.overlay
+                      ? 19
+                      : 22,
+                  color: color,
+                ),
+              );
         final tooltip = isPrivate
             ? '私密收藏，再次点击或长按取消'
             : isBookmarked
@@ -215,17 +234,31 @@ class _BookmarkButtonState extends ConsumerState<BookmarkButton> {
           case BookmarkButtonVariant.overlay:
             return Tooltip(
               message: tooltip,
-              child: Material(
-                color: Colors.black54,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: InkResponse(
-                  onTap: _busy ? null : () => _toggle(private: false),
-                  onLongPress: _busy ? null : () => _toggle(private: true),
-                  child: SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: Center(child: icon),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: isBookmarked
+                      ? const Color(0xB8181A18)
+                      : const Color(0x88101410),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isBookmarked
+                        ? color!.withValues(alpha: 0.45)
+                        : const Color(0x36FFFFFF),
+                    width: 0.75,
+                  ),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkResponse(
+                    onTap: _busy ? null : () => _toggle(private: false),
+                    onLongPress: _busy ? null : () => _toggle(private: true),
+                    child: SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: Center(child: icon),
+                    ),
                   ),
                 ),
               ),

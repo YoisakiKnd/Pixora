@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api/pixiv_exception.dart';
+import 'glass_surface.dart';
 
 enum OperationFeedbackKind { pending, success, error, info }
 
@@ -242,21 +243,31 @@ class _Toast extends StatelessWidget {
       }
     }
 
+    final accent = switch (kind) {
+      OperationFeedbackKind.success => const Color(0xFF9CD47E),
+      OperationFeedbackKind.error => const Color(0xFFFF8A80),
+      OperationFeedbackKind.info => const Color(0xFF9AC7FF),
+      OperationFeedbackKind.pending => Colors.white,
+    };
+
     return TweenAnimationBuilder<double>(
       key: ValueKey('${notice.key}:${notice.kind}:${notice.title}'),
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 160),
-      builder: (context, opacity, child) =>
-          Opacity(opacity: opacity, child: child),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) => Transform.translate(
+        offset: Offset(0, (1 - value) * 8),
+        child: Opacity(opacity: value, child: child),
+      ),
       child: Semantics(
         liveRegion: true,
-        child: Material(
-          color: const Color(0xE63C4043),
-          elevation: 3,
-          shadowColor: Colors.black38,
-          borderRadius: BorderRadius.circular(24),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: GlassSurface(
+          color: const Color(0xD9191E1A),
+          borderColor: const Color(0x2EFFFFFF),
+          elevation: 6,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Material(
+            type: MaterialType.transparency,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -269,12 +280,17 @@ class _Toast extends StatelessWidget {
                     ),
                   )
                 else
-                  Image.asset(
-                    'assets/app_icon.png',
-                    width: 16,
-                    height: 16,
-                    errorBuilder: (_, _, _) =>
-                        const SizedBox.square(dimension: 16),
+                  Icon(
+                    switch (kind) {
+                      OperationFeedbackKind.success =>
+                        Icons.check_circle_rounded,
+                      OperationFeedbackKind.error =>
+                        Icons.error_outline_rounded,
+                      OperationFeedbackKind.info => Icons.info_outline_rounded,
+                      OperationFeedbackKind.pending => Icons.hourglass_empty,
+                    },
+                    size: 16,
+                    color: accent,
                   ),
                 const SizedBox(width: 8),
                 Flexible(
@@ -293,7 +309,7 @@ class _Toast extends StatelessWidget {
                   ),
                 ),
                 if (notice.actionLabel case final label?) ...[
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   InkWell(
                     borderRadius: BorderRadius.circular(14),
                     onTap: () {
@@ -303,12 +319,12 @@ class _Toast extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
-                        vertical: 6,
+                        vertical: 4,
                       ),
                       child: Text(
                         label,
                         style: const TextStyle(
-                          color: Color(0xFF8AB4F8),
+                          color: Color(0xFF9CD47E),
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),

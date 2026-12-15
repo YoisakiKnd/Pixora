@@ -5,12 +5,14 @@ import '../../api/pixiv_api.dart';
 import '../../app/app_navigator.dart';
 import '../../app/diagnostics.dart';
 import '../../app/providers.dart';
+import '../../app/theme/pixora_tokens.dart';
 import '../../data/auth/auth_state.dart';
 import '../../data/db/app_database.dart';
 import '../../data/settings/settings_controller.dart';
 import '../../platform/image_cache_store.dart';
 import '../../platform/proxy_settings.dart';
 import '../../widget/operation_feedback.dart';
+import '../../widget/pixora_primitives.dart';
 import '../../widget/user_hint.dart';
 import '../auth/account_switch_sheet.dart';
 
@@ -204,8 +206,8 @@ class SettingsPage extends ConsumerWidget {
               ListTile(
                 leading: _SettingIcon(Icons.info_outline),
                 title: Text('Pixora · 绘光'),
-                subtitle: Text('第三方 Pixiv 客户端 · Android / Windows'),
-                trailing: Text('v1.2.2'),
+                subtitle: Text('第三方 Pixiv 客户端 · Android / iOS / Windows'),
+                trailing: Text('v1.4.0'),
               ),
               ListTile(
                 leading: _SettingIcon(Icons.security_outlined),
@@ -280,34 +282,45 @@ class SettingsPage extends ConsumerWidget {
     final selected = await showModalBottomSheet<AppThemeMode>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: RadioGroup<AppThemeMode>(
-          groupValue: settings.themeMode,
-          onChanged: (value) => Navigator.of(context).pop(value),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ListTile(
-                title: Text(
-                  '主题模式',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('主题模式', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  '选择最适合你画廊氛围的配色方案',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
-                subtitle: Text('Pixora 主推色为默认主题'),
-              ),
-              for (final mode in AppThemeMode.values)
-                RadioListTile<AppThemeMode>(
-                  value: mode,
-                  title: Text(_themeLabel(mode)),
-                  subtitle: mode == AppThemeMode.system
-                      ? const Text('根据系统设置自动切换白天与黑夜')
-                      : mode == AppThemeMode.pixora
-                      ? const Text('浅灰绿色品牌主题')
-                      : null,
+                const SizedBox(height: 14),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 1.55,
+                  children: [
+                    for (final mode in AppThemeMode.values)
+                      _ThemeSwatchCard(
+                        mode: mode,
+                        selected: settings.themeMode == mode,
+                        onTap: () => Navigator.of(sheetContext).pop(mode),
+                      ),
+                  ],
                 ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
     if (selected != null) await settings.setThemeMode(selected);
   }
@@ -572,16 +585,7 @@ class _SectionTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 20, 12, 8),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: Theme.of(context).colorScheme.primary,
-        fontWeight: FontWeight.bold,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => PixoraSectionHeader(text);
 }
 
 class _SettingsCard extends StatelessWidget {
@@ -589,11 +593,142 @@ class _SettingsCard extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    clipBehavior: Clip.antiAlias,
-    child: Column(children: children),
-  );
+  Widget build(BuildContext context) => PixoraGroupedCard(children: children);
+}
+
+class _ThemeSwatchCard extends StatelessWidget {
+  const _ThemeSwatchCard({
+    required this.mode,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppThemeMode mode;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = PixoraThemeExtension.of(context);
+    final (bg, card, accent, textColor) = switch (mode) {
+      AppThemeMode.light => (
+        const Color(0xFFF7F8F5),
+        const Color(0xFFFFFFFF),
+        const Color(0xFF79A85B),
+        const Color(0xFF1A1D19),
+      ),
+      AppThemeMode.dark => (
+        const Color(0xFF0E110E),
+        const Color(0xFF1A1F1A),
+        const Color(0xFF9AC97D),
+        const Color(0xFFEDF1EA),
+      ),
+      AppThemeMode.pixora => (
+        const Color(0xFFE9EDE2),
+        const Color(0xFFF5F8F0),
+        const Color(0xFF79A85B),
+        const Color(0xFF1E2E1C),
+      ),
+      AppThemeMode.system => (
+        theme.colorScheme.surface,
+        theme.colorScheme.surfaceContainerLow,
+        theme.colorScheme.primary,
+        theme.colorScheme.onSurface,
+      ),
+    };
+
+    return Material(
+      color: bg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(PixoraRadius.panel),
+        side: BorderSide(
+          color: selected ? theme.colorScheme.primary : ext.cardBorderColor,
+          width: selected ? 2 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: card,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: textColor.withValues(alpha: 0.1),
+                        ),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: accent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Container(
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: textColor.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (selected) ...[
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 18,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ],
+                ],
+              ),
+              const Spacer(),
+              Text(
+                mode.label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: textColor,
+                ),
+              ),
+              Text(
+                switch (mode) {
+                  AppThemeMode.system => '跟随系统明暗',
+                  AppThemeMode.light => '净白画廊',
+                  AppThemeMode.dark => '深炭墨沉浸',
+                  AppThemeMode.pixora => '灰绿品牌主推',
+                },
+                style: TextStyle(
+                  fontSize: 11,
+                  color: textColor.withValues(alpha: 0.65),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 图片缓存占用与清理。已下载的作品不在缓存里，清理不影响下载。

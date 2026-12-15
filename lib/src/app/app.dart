@@ -10,38 +10,12 @@ import '../feature/auth/policy_agreement_page.dart';
 import '../feature/home/home_page.dart';
 import '../widget/operation_feedback.dart';
 import 'providers.dart';
+import 'theme/pixora_theme.dart';
 
 class PixivApp extends ConsumerWidget {
   const PixivApp({super.key, required this.protocolRegistered});
 
   final bool protocolRegistered;
-
-  static const _seed = Color(0xFF79A85B);
-
-  // 主题只算一次：ColorScheme.fromSeed 要做色调计算，ThemeData 也不小，
-  // 每次根组件重建都重新生成既浪费，又会让 MaterialApp 误以为主题变了。
-  static final _lightTheme = _theme(
-    ColorScheme.fromSeed(seedColor: _seed, surface: const Color(0xFFF8FAF5)),
-  );
-  static final _darkTheme = _theme(
-    ColorScheme.fromSeed(
-      seedColor: _seed,
-      brightness: Brightness.dark,
-      surface: const Color(0xFF141812),
-    ),
-  );
-  static final _pixoraTheme = _theme(
-    ColorScheme.fromSeed(
-      seedColor: _seed,
-      surface: const Color(0xFFE8ECDF),
-      surfaceContainerLowest: const Color(0xFFF8FAF5),
-      surfaceContainerLow: const Color(0xFFF1F4EB),
-      surfaceContainer: const Color(0xFFE2E8D8),
-      surfaceContainerHigh: const Color(0xFFD5DEC8),
-      primaryContainer: const Color(0xFFC8DBB8),
-      onPrimaryContainer: const Color(0xFF20301E),
-    ),
-  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,10 +25,10 @@ class PixivApp extends ConsumerWidget {
       settingsControllerProvider.select((s) => s.themeMode),
     );
     final (themeMode, theme) = switch (appThemeMode) {
-      AppThemeMode.system => (ThemeMode.system, _lightTheme),
-      AppThemeMode.light => (ThemeMode.light, _lightTheme),
-      AppThemeMode.dark => (ThemeMode.dark, _lightTheme),
-      AppThemeMode.pixora => (ThemeMode.light, _pixoraTheme),
+      AppThemeMode.system => (ThemeMode.system, PixoraTheme.light),
+      AppThemeMode.light => (ThemeMode.light, PixoraTheme.light),
+      AppThemeMode.dark => (ThemeMode.dark, PixoraTheme.light),
+      AppThemeMode.pixora => (ThemeMode.light, PixoraTheme.pixora),
     };
 
     final feedback = ref.read(operationFeedbackProvider);
@@ -66,7 +40,7 @@ class PixivApp extends ConsumerWidget {
       title: 'Pixora',
       debugShowCheckedModeBanner: false,
       theme: theme,
-      darkTheme: _darkTheme,
+      darkTheme: PixoraTheme.dark,
       themeMode: themeMode,
       scrollBehavior: const _DesktopScrollBehavior(),
       builder: (context, child) => OperationFeedbackHost(
@@ -119,65 +93,6 @@ class PixivApp extends ConsumerWidget {
         feedback.error(key: 'auth', title: '登录失败', message: error.userMessage);
     }
   }
-
-  static ThemeData _theme(ColorScheme scheme) => ThemeData(
-    colorScheme: scheme,
-    useMaterial3: true,
-    scaffoldBackgroundColor: scheme.surface,
-    // Android 跟随预测式返回手势（Manifest 已开启 OnBackInvokedCallback）；
-    // Windows 默认是缩放过渡，改成与 Android 一致的淡入 + 轻微位移。
-    pageTransitionsTheme: const PageTransitionsTheme(
-      builders: {
-        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
-        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-      },
-    ),
-    tabBarTheme: TabBarThemeData(
-      dividerColor: scheme.outlineVariant.withValues(alpha: 0.4),
-      labelStyle: const TextStyle(fontWeight: FontWeight.w600),
-    ),
-    popupMenuTheme: PopupMenuThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ),
-    floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: scheme.secondaryContainer,
-      foregroundColor: scheme.onSecondaryContainer,
-      elevation: 2,
-    ),
-    appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      scrolledUnderElevation: 1,
-      centerTitle: false,
-    ),
-    cardTheme: CardThemeData(
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      height: 66,
-      backgroundColor: scheme.surface,
-      indicatorColor: scheme.primaryContainer,
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-    ),
-    navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: scheme.surface,
-      indicatorColor: scheme.primaryContainer,
-    ),
-    chipTheme: ChipThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      side: BorderSide.none,
-    ),
-    bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: scheme.surfaceContainerLow,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-    ),
-  );
 }
 
 class _DesktopScrollBehavior extends MaterialScrollBehavior {

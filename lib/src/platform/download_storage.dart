@@ -141,6 +141,12 @@ class DownloadStorage {
           value: preference.value!,
           label: preference.label ?? '自定义文件夹',
         );
+      case DownloadLocationKind.iosBookmark:
+        return ResolvedDownloadLocation(
+          kind: 'iosBookmark',
+          value: preference.value!,
+          label: preference.label ?? '自定义文件夹',
+        );
     }
   }
 
@@ -156,6 +162,18 @@ class DownloadStorage {
       if (uri is! String || uri.isEmpty) return null;
       return DownloadLocationPreference.androidTree(
         uri: uri,
+        label: label is String && label.isNotEmpty ? label : '自定义文件夹',
+      );
+    }
+    if (Platform.isIOS) {
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'pickDirectory',
+      );
+      final bookmark = result?['value'];
+      final label = result?['label'];
+      if (bookmark is! String || bookmark.isEmpty) return null;
+      return DownloadLocationPreference.iosBookmark(
+        bookmark: bookmark,
         label: label is String && label.isNotEmpty ? label : '自定义文件夹',
       );
     }
@@ -227,7 +245,7 @@ class DownloadStorage {
         displayPath: target.path,
       );
     }
-    if (!Platform.isAndroid) {
+    if (!Platform.isAndroid && !Platform.isIOS) {
       throw UnsupportedError('当前平台不支持此下载目标');
     }
     final result = await _channel
@@ -271,6 +289,16 @@ class DownloadStorage {
         kind: result?['kind'] as String? ?? 'mediaStore',
         value: result?['value'] as String? ?? 'Pictures/Pixora',
         label: result?['label'] as String? ?? '系统图片/Pixora',
+      );
+    }
+    if (Platform.isIOS) {
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'getDefaultLocation',
+      );
+      return ResolvedDownloadLocation(
+        kind: result?['kind'] as String? ?? 'iosPhotos',
+        value: result?['value'] as String? ?? 'Photos/Pixora',
+        label: result?['label'] as String? ?? '系统相册',
       );
     }
     if (Platform.isWindows) {

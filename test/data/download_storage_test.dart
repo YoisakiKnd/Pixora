@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pixora/src/data/download/download_preferences.dart';
 import 'package:pixora/src/platform/download_storage.dart';
 
 void main() {
@@ -39,6 +40,35 @@ void main() {
     expect(
       decoded.displayPath,
       ['我的图片', '米山舞', 'illust', '123_p0.png'].join(Platform.pathSeparator),
+    );
+  });
+
+  test('iOS 书签目录与系统相册目标可编码、恢复并展示', () async {
+    const preference = DownloadLocationPreference.iosBookmark(
+      bookmark: 'Ym9va21hcmstZGF0YQ==',
+      label: 'iCloud Pixora',
+    );
+    final restored = DownloadLocationPreference.decode(preference.encode());
+    expect(restored, equals(preference));
+
+    final resolved = await storage.resolveLocation(restored);
+    expect(resolved.kind, 'iosBookmark');
+    expect(resolved.value, 'Ym9va21hcmstZGF0YQ==');
+    expect(resolved.label, 'iCloud Pixora');
+
+    final encoded = await storage.createStoredDestination(
+      location: resolved,
+      relativeSegments: const ['画师A', 'illust'],
+      fileName: '456_p0.jpg',
+    );
+    final decoded = DownloadDestinationDescriptor.decode(encoded);
+    expect(decoded, isNotNull);
+    expect(decoded!.kind, 'iosBookmark');
+    expect(
+      decoded.displayPath,
+      ['iCloud Pixora', '画师A', 'illust', '456_p0.jpg'].join(
+        Platform.pathSeparator,
+      ),
     );
   });
 

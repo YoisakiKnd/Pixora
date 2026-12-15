@@ -1,11 +1,16 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_navigator.dart';
 import '../../api/pixiv_api.dart';
 import '../../app/providers.dart';
+import '../../app/theme/pixora_tokens.dart';
 import '../../platform/image_cache_store.dart';
+import '../../widget/glass_surface.dart';
 import '../../widget/operation_feedback.dart';
 import '../../widget/pixiv_image.dart';
 import 'download_pages_sheet.dart';
@@ -118,6 +123,26 @@ class _IllustImageViewerState extends ConsumerState<IllustImageViewer> {
 
   void _toggleChrome() => setState(() => _chromeVisible = !_chromeVisible);
 
+  void _stepPage(int delta) {
+    final next = (_currentPage + delta).clamp(0, _pageCount - 1);
+    if (next == _currentPage) return;
+    _pageController.animateToPage(
+      next,
+      duration: PixoraMotion.normal,
+      curve: PixoraMotion.curve,
+    );
+  }
+
+  void _jumpToPage(int index) {
+    if (index == _currentPage) return;
+    HapticFeedback.selectionClick();
+    _pageController.animateToPage(
+      index,
+      duration: PixoraMotion.normal,
+      curve: PixoraMotion.curve,
+    );
+  }
+
   void _onZoomChanged(bool zoomed) {
     if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
   }
@@ -147,138 +172,257 @@ class _IllustImageViewerState extends ConsumerState<IllustImageViewer> {
     // 下滑关闭时背景逐渐透出底下的详情页。
     final backdropOpacity = (1 - _dismissOffset.abs() / 400).clamp(0.0, 1.0);
     final chromeVisible = _chromeVisible && _dismissOffset == 0;
-    return Scaffold(
-      backgroundColor: Colors.black.withValues(alpha: backdropOpacity),
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              // 放大后把纵向拖动让给 InteractiveViewer 平移。
-              onVerticalDragUpdate: _zoomed ? null : _onDismissDragUpdate,
-              onVerticalDragEnd: _zoomed ? null : _onDismissDragEnd,
-              child: AnimatedContainer(
-                duration: _dismissDragging
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200),
-                curve: Curves.easeOut,
-                transform: Matrix4.translationValues(0, _dismissOffset, 0),
-                child: PageView.builder(
-                  controller: _pageController,
-                  itemCount: pageCount,
-                  // 放大后左右拖动是平移图片，不能被 PageView 抢去翻页。
-                  physics: _zoomed
-                      ? const NeverScrollableScrollPhysics()
-                      : const PageScrollPhysics(),
-                  onPageChanged: (page) => setState(() {
-                    _currentPage = page;
-                    _zoomed = false;
-                  }),
-                  itemBuilder: (context, index) => _ZoomableViewerPage(
-                    previewUrl: _previewUrls[index],
-                    originalUrl: widget.illust.originalImageUrls[index],
-                    onTap: _toggleChrome,
-                    onZoomChanged: _onZoomChanged,
+    final theme = Theme.of(context);
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).pop(),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            _stepPage(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            _stepPage(1),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: Colors.black.withValues(alpha: backdropOpacity),
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  // 放大后把纵向拖动让给 InteractiveViewer 平移。
+                  onVerticalDragUpdate: _zoomed ? null : _onDismissDragUpdate,
+                  onVerticalDragEnd: _zoomed ? null : _onDismissDragEnd,
+                  child: AnimatedContainer(
+                    duration: _dismissDragging
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    transform: Matrix4.translationValues(0, _dismissOffset, 0),
+                    child: PageView.builder(
+                      controller: _pageController,
+                      itemCount: pageCount,
+                      // 放大后左右拖动是平移图片，不能被 PageView 抢去翻页。
+                      physics: _zoomed
+                          ? const NeverScrollableScrollPhysics()
+                          : const PageScrollPhysics(),
+                      onPageChanged: (page) => setState(() {
+                        _currentPage = page;
+                        _zoomed = false;
+                      }),
+                      itemBuilder: (context, index) => _ZoomableViewerPage(
+                        previewUrl: _previewUrls[index],
+                        originalUrl: widget.illust.originalImageUrls[index],
+                        onTap: _toggleChrome,
+                        onZoomChanged: _onZoomChanged,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              ignoring: !chromeVisible,
-              child: AnimatedOpacity(
-                opacity: chromeVisible ? 1 : 0,
-                duration: const Duration(milliseconds: 180),
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x99000000), Colors.transparent],
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  ignoring: !chromeVisible,
+                  child: AnimatedOpacity(
+                    opacity: chromeVisible ? 1 : 0,
+                    duration: PixoraMotion.fast,
+                    child: SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: GlassSurface(
+                          color: const Color(0x99121612),
+                          borderColor: const Color(0x2EFFFFFF),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: '关闭',
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  pageCount > 1
+                                      ? '${_currentPage + 1} / $pageCount · ${widget.illust.title}'
+                                      : widget.illust.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '下载本页',
+                                onPressed: _downloading
+                                    ? null
+                                    : _downloadCurrentPage,
+                                icon: _downloading
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.download_rounded,
+                                        color: Colors.white,
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                  child: SafeArea(
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            tooltip: '关闭',
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.close, color: Colors.white),
-                          ),
-                          Expanded(
-                            child: Text(
-                              pageCount > 1
-                                  ? '${_currentPage + 1} / $pageCount'
-                                  : widget.illust.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  ignoring: !chromeVisible,
+                  child: AnimatedOpacity(
+                    opacity: chromeVisible ? 1 : 0,
+                    duration: PixoraMotion.fast,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (pageCount > 1) ...[
+                              SizedBox(
+                                height: 52,
+                                child: Center(
+                                  child: GlassSurface(
+                                    color: const Color(0x99121612),
+                                    borderColor: const Color(0x2EFFFFFF),
+                                    borderRadius: BorderRadius.circular(
+                                      PixoraRadius.panel,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 5,
+                                    ),
+                                    child: ListView.separated(
+                                      shrinkWrap: true,
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: pageCount,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(width: 6),
+                                      itemBuilder: (context, index) {
+                                        final active = index == _currentPage;
+                                        return GestureDetector(
+                                          onTap: () => _jumpToPage(index),
+                                          child: AnimatedContainer(
+                                            duration: PixoraMotion.fast,
+                                            width: 42,
+                                            height: 42,
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: active
+                                                    ? theme.colorScheme.primary
+                                                    : Colors.white24,
+                                                width: active ? 2 : 1,
+                                              ),
+                                            ),
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              child: PixivImage(
+                                                url: _previewUrls[index],
+                                                fit: BoxFit.cover,
+                                                cacheWidth: 96,
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+                            Center(
+                              child: GestureDetector(
+                                onLongPress: pageCount > 1 && !_downloading
+                                    ? _choosePages
+                                    : null,
+                                child: GlassSurface(
+                                  color: const Color(0xB3121612),
+                                  borderColor: const Color(0x38FFFFFF),
+                                  child: Material(
+                                    type: MaterialType.transparency,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(
+                                        PixoraRadius.pill,
+                                      ),
+                                      onTap: _downloading
+                                          ? null
+                                          : _downloadCurrentPage,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 20,
+                                          vertical: 11,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.download_rounded,
+                                              size: 18,
+                                              color: Colors.white,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              pageCount > 1
+                                                  ? '下载本页 · 长按选分P'
+                                                  : '下载原图',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: '下载本页',
-                            onPressed: _downloading
-                                ? null
-                                : _downloadCurrentPage,
-                            icon: _downloading
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.download_outlined,
-                                    color: Colors.white,
-                                  ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: IgnorePointer(
-              ignoring: !chromeVisible,
-              child: AnimatedOpacity(
-                opacity: chromeVisible ? 1 : 0,
-                duration: const Duration(milliseconds: 180),
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    child: GestureDetector(
-                      onLongPress: pageCount > 1 && !_downloading
-                          ? _choosePages
-                          : null,
-                      child: FilledButton.icon(
-                        onPressed: _downloading ? null : _downloadCurrentPage,
-                        icon: const Icon(Icons.download_outlined),
-                        label: Text(pageCount > 1 ? '下载本页 · 长按选分P' : '下载原图'),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

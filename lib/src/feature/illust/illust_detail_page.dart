@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,7 +9,9 @@ import 'package:share_plus/share_plus.dart';
 import '../../app/app_navigator.dart';
 import '../../api/pixiv_api.dart';
 import '../../app/providers.dart';
+import '../../app/theme/pixora_tokens.dart';
 import '../../widget/display_format.dart';
+import '../../widget/glass_surface.dart';
 import '../../widget/pixora_colors.dart';
 import '../../platform/url_launcher_browser.dart';
 import '../../widget/operation_feedback.dart';
@@ -23,9 +26,10 @@ import 'download_pages_sheet.dart';
 import 'illust_comments_section.dart';
 import 'illust_grid.dart';
 import 'illust_image_viewer.dart';
+import 'illust_more_actions.dart';
 import 'ugoira_player.dart';
 
-enum _IllustMoreAction { share, copyLink, openBrowser }
+enum _IllustMoreAction { share, copyLink, openBrowser, report }
 
 class IllustDetailPage extends ConsumerStatefulWidget {
   const IllustDetailPage({super.key, required this.illustId});
@@ -45,6 +49,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
   IllustSeriesContext? _seriesContext;
   final _scrollController = ScrollController();
   late final Paginator<Illust> _relatedPaginator;
+  final Set<int> _absorbedRelatedIds = {};
   bool _relatedInitialLoading = true;
   Object? _relatedError;
 
@@ -85,6 +90,8 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
     });
     try {
       await _relatedPaginator.refresh();
+      if (!mounted) return;
+      _absorbedRelatedIds.clear();
       _absorbRelatedIntoPool();
     } catch (error) {
       _relatedError = error;
@@ -101,6 +108,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
     setState(() => _relatedError = null);
     try {
       await _relatedPaginator.loadMore();
+      if (!mounted) return;
       _absorbRelatedIntoPool();
     } catch (error) {
       _relatedError = error;
@@ -109,8 +117,12 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
     }
   }
 
-  void _absorbRelatedIntoPool() =>
-      ref.read(objectPoolProvider).illusts.putAll(_relatedPaginator.items);
+  void _absorbRelatedIntoPool() {
+    final pool = ref.read(objectPoolProvider).illusts;
+    for (final item in _relatedPaginator.items) {
+      if (_absorbedRelatedIds.add(item.id)) pool.put(item);
+    }
+  }
 
   Future<void> _load() async {
     if (mounted) setState(() => _error = null);
@@ -119,6 +131,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
           .read(pixivApiProvider)
           .illust
           .detail(widget.illustId);
+      if (!mounted) return;
       // 详情是 isFullVersion，写进池里会整体覆盖列表来的精简对象。
       final merged = ref.read(objectPoolProvider).illusts.put(detail);
       await ref
@@ -219,6 +232,9 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
         ShareParams(
           subject: illust.title,
           text: '${illust.title} — ${illust.user.name}\n$_artworkUri',
+          sharePositionOrigin: IllustMoreActions.shareOriginFromContext(
+            context,
+          ),
         ),
       );
       switch (result.status) {
@@ -288,6 +304,9 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
         _copyArtworkLink();
       case _IllustMoreAction.openBrowser:
         _openArtworkInBrowser();
+      case _IllustMoreAction.report:
+        final illust = _illust;
+        if (illust != null) showIllustReportSheet(context, ref, illust);
     }
   }
 
@@ -315,6 +334,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
     }
 
     final theme = Theme.of(context);
+    final ext = PixoraThemeExtension.of(context);
     final pageImages = illust.isMultiPage
         ? [
             for (var index = 0; index < illust.metaPages.length; index++)
@@ -330,7 +350,306 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
             ),
           ];
 
+    Widget buildArtworkWidgets() => Column(
+      children: [
+        if (illust.isUgoira)
+          // 动图：点击加载并播放。key 防止从列表来的精简对象升级成详情后重建丢状态。
+          UgoiraPlayer(key: ValueKey('ugoira-${illust.id}'), illust: illust)
+        else
+          for (var index = 0; index < pageImages.length; index++)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: index == pageImages.length - 1 ? 0 : 6,
+              ),
+              child: GestureDetector(
+                onTap: () => _openViewer(index),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ProgressivePixivImage(
+                    previewUrl: pageImages[index].preview,
+                    originalUrl: pageImages[index].original,
+                    aspectRatio: illust.aspectRatio,
+                    // 首页用列表里已缓存的缩略图垫底，点进来立即有图。
+                    placeholderUrl: index == 0
+                        ? illust.imageUrls.medium
+                        : null,
+                    adaptAspectRatio: index > 0,
+                  ),
+                ),
+              ),
+            ),
+      ],
+    );
+
+    Widget buildInfoBody() => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(illust.title, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(PixoraRadius.panel),
+              border: Border.all(color: ext.cardBorderColor),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(PixoraRadius.card),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => UserPage(userId: illust.user.id),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(1.5),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.35,
+                              ),
+                            ),
+                          ),
+                          child: ClipOval(
+                            child: PixivImage(
+                              url: illust.user.profileImageUrls.best,
+                              width: 40,
+                              height: 40,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                illust.user.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall,
+                              ),
+                              Text(
+                                '@${illust.user.account}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FollowButton(user: illust.user),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 14,
+            runSpacing: 8,
+            children: [
+              _Stat(
+                icon: Icons.visibility_outlined,
+                label: DisplayFormat.count(illust.totalView),
+                tooltip: '浏览 ${illust.totalView}',
+              ),
+              _Stat(
+                icon: Icons.favorite_border,
+                label: DisplayFormat.count(illust.totalBookmarks),
+                tooltip: '收藏 ${illust.totalBookmarks}',
+              ),
+              if (illust.totalComments case final comments?)
+                _Stat(
+                  icon: Icons.chat_bubble_outline,
+                  label: DisplayFormat.count(comments),
+                  tooltip: '评论 $comments',
+                ),
+              if (illust.isMultiPage)
+                _Stat(
+                  icon: Icons.collections_outlined,
+                  label: '${illust.pageCount}P',
+                  tooltip: '共 ${illust.pageCount} 页',
+                ),
+              if (illust.createDate case final date?)
+                _Stat(
+                  icon: Icons.schedule,
+                  label: DisplayFormat.dateTime(date),
+                  tooltip: '投稿时间',
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (illust.isAiGenerated)
+                const _DetailLabel('AI 生成', PixoraColors.ai),
+              if (illust.isR18) const _DetailLabel('R18', PixoraColors.r18),
+              if (illust.isR18G) const _DetailLabel('R18G', PixoraColors.r18g),
+              for (final tag in illust.tags)
+                Material(
+                  color: theme.colorScheme.surfaceContainer,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(PixoraRadius.pill),
+                    side: BorderSide(color: ext.cardBorderColor),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(PixoraRadius.pill),
+                    onTap: () => _openTagSearch(tag),
+                    onLongPress: () => _showTagActions(tag),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Text(
+                        '#${tag.bilingualDisplay}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (illust.caption.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(PixoraRadius.card),
+                border: Border.all(color: ext.cardBorderColor),
+              ),
+              // caption 是 HTML 片段；可选中，方便复制里面的链接和说明。
+              child: SelectableText(
+                DisplayFormat.plainTextFromHtml(illust.caption),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  height: 1.55,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    List<Widget> buildTrailingSlivers() => [
+      // 系列导航：属于系列的作品才显示，方便连续阅读。
+      if (_seriesContext case final context?)
+        SliverToBoxAdapter(child: _SeriesNavigation(context: context)),
+      // 评论区自身返回 sliver（SliverMainAxisGroup），不能再套 SliverToBoxAdapter。
+      IllustCommentsSection(illustId: illust.id),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(
+            children: [
+              const Divider(height: 24),
+              Row(
+                children: [
+                  Text('相关作品', style: theme.textTheme.titleSmall),
+                  const Spacer(),
+                  Text(
+                    '继续下滑浏览',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      ..._buildRelatedSlivers(),
+      const SliverToBoxAdapter(child: SizedBox(height: 104)),
+    ];
+
+    final actionDock = SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: GlassSurface(
+            elevation: 8,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Tooltip(
+                    message: illust.isMultiPage ? '点击下载全部，长按选择分P下载' : '下载原图',
+                    child: GestureDetector(
+                      onLongPress: illust.isMultiPage && !_preparingDownload
+                          ? () => showDownloadPagesSheet(context, ref, illust)
+                          : null,
+                      child: FilledButton.icon(
+                        onPressed: _preparingDownload ? null : _download,
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              PixoraRadius.pill,
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 11,
+                          ),
+                        ),
+                        icon: _preparingDownload
+                            ? const SizedBox.square(
+                                dimension: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.download_rounded, size: 19),
+                        label: Text(
+                          illust.isMultiPage ? '下载原图 (${illust.pageCount}P)' : '下载原图',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filledTonal(
+                  tooltip: '分享作品',
+                  onPressed: _shareArtwork,
+                  icon: const Icon(Icons.share_outlined, size: 20),
+                ),
+                const SizedBox(width: 4),
+                BookmarkButton(
+                  illust: illust,
+                  variant: BookmarkButtonVariant.tonal,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(
         title: Text(illust.title, overflow: TextOverflow.ellipsis),
         actions: [
@@ -362,234 +681,75 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage> {
                   title: Text('在浏览器中打开'),
                 ),
               ),
+              PopupMenuItem(
+                value: _IllustMoreAction.report,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.flag_outlined),
+                  title: Text('举报作品'),
+                ),
+              ),
             ],
           ),
         ],
       ),
-      body: CustomScrollView(
-        controller: _scrollController,
-        slivers: [
-          SliverList(
-            delegate: SliverChildListDelegate([
-              if (illust.isUgoira)
-                // 动图：点击加载并播放。key 防止从列表来的精简对象升级成详情后重建丢状态。
-                UgoiraPlayer(
-                  key: ValueKey('ugoira-${illust.id}'),
-                  illust: illust,
-                )
-              else
-                for (var index = 0; index < pageImages.length; index++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: GestureDetector(
-                      onTap: () => _openViewer(index),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ProgressivePixivImage(
-                          previewUrl: pageImages[index].preview,
-                          originalUrl: pageImages[index].original,
-                          aspectRatio: illust.aspectRatio,
-                          // 首页用列表里已缓存的缩略图垫底，点进来立即有图。
-                          placeholderUrl: index == 0
-                              ? illust.imageUrls.medium
-                              : null,
-                          adaptAspectRatio: index > 0,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // 宽屏（iPad 横屏 / Windows 桌面）采用左右分栏画廊展陈：左侧深色画布欣赏原图，
+          // 右侧独立滚动查看信息、评论与相关推荐。
+          if (constraints.maxWidth >= 960) {
+            return Row(
+              children: [
+                Expanded(
+                  flex: 6,
+                  child: ColoredBox(
+                    color: ext.viewerBackdrop,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 96),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 900),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              PixoraRadius.card,
+                            ),
+                            child: buildArtworkWidgets(),
+                          ),
                         ),
                       ),
                     ),
                   ),
-
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(illust.title, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 8),
-
-                    Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(24),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    UserPage(userId: illust.user.id),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                ClipOval(
-                                  child: PixivImage(
-                                    url: illust.user.profileImageUrls.best,
-                                    width: 36,
-                                    height: 36,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    illust.user.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FollowButton(user: illust.user),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    Wrap(
-                      spacing: 14,
-                      runSpacing: 6,
-                      children: [
-                        _Stat(
-                          icon: Icons.visibility_outlined,
-                          label: DisplayFormat.count(illust.totalView),
-                          tooltip: '浏览 ${illust.totalView}',
-                        ),
-                        _Stat(
-                          icon: Icons.favorite_border,
-                          label: DisplayFormat.count(illust.totalBookmarks),
-                          tooltip: '收藏 ${illust.totalBookmarks}',
-                        ),
-                        if (illust.totalComments case final comments?)
-                          _Stat(
-                            icon: Icons.chat_bubble_outline,
-                            label: DisplayFormat.count(comments),
-                            tooltip: '评论 $comments',
-                          ),
-                        if (illust.isMultiPage)
-                          _Stat(
-                            icon: Icons.collections_outlined,
-                            label: '${illust.pageCount}P',
-                            tooltip: '共 ${illust.pageCount} 页',
-                          ),
-                        if (illust.createDate case final date?)
-                          _Stat(
-                            icon: Icons.schedule,
-                            label: DisplayFormat.dateTime(date),
-                            tooltip: '投稿时间',
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (illust.isAiGenerated)
-                          const _DetailLabel('AI 生成', PixoraColors.ai),
-                        if (illust.isR18)
-                          const _DetailLabel('R18', PixoraColors.r18),
-                        if (illust.isR18G)
-                          const _DetailLabel('R18G', PixoraColors.r18g),
-                        for (final tag in illust.tags)
-                          Material(
-                            color: theme.colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(18),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(18),
-                              onTap: () => _openTagSearch(tag),
-                              onLongPress: () => _showTagActions(tag),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                child: Text(
-                                  '#${tag.bilingualDisplay}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color:
-                                        theme.colorScheme.onSecondaryContainer,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-
-                    if (illust.caption.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      // caption 是 HTML 片段；可选中，方便复制里面的链接和说明。
-                      SelectableText(
-                        DisplayFormat.plainTextFromHtml(illust.caption),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          height: 1.5,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  flex: 4,
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    slivers: [
+                      SliverToBoxAdapter(child: buildInfoBody()),
+                      ...buildTrailingSlivers(),
                     ],
-
-                    const Divider(height: 32),
-                    Row(
-                      children: [
-                        Text('相关作品', style: theme.textTheme.titleSmall),
-                        const Spacer(),
-                        Text(
-                          '继续下滑浏览',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ]),
-          ),
-          // 系列导航：属于系列的作品才显示，方便连续阅读。
-          if (_seriesContext case final context?)
-            SliverToBoxAdapter(child: _SeriesNavigation(context: context)),
-          // 评论区自身返回 sliver（SliverMainAxisGroup），**不能**再套
-          // SliverToBoxAdapter —— box adapter 只接受 box widget，套错会让
-          // 它之后的 sliver（相关作品）渲染异常甚至整块消失。
-          IllustCommentsSection(illustId: illust.id),
-          ..._buildRelatedSlivers(),
-          const SliverToBoxAdapter(child: SizedBox(height: 80)),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Tooltip(
-                message: illust.isMultiPage ? '点击下载全部，长按选择分P下载' : '下载原图',
-                child: GestureDetector(
-                  onLongPress: illust.isMultiPage && !_preparingDownload
-                      ? () => showDownloadPagesSheet(context, ref, illust)
-                      : null,
-                  child: FilledButton.icon(
-                    onPressed: _preparingDownload ? null : _download,
-                    icon: _preparingDownload
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.download_outlined),
-                    label: const Text('下载原图'),
                   ),
                 ),
+              ],
+            );
+          }
+
+          return CustomScrollView(
+            controller: _scrollController,
+            slivers: [
+              SliverList(
+                delegate: SliverChildListDelegate([
+                  buildArtworkWidgets(),
+                  buildInfoBody(),
+                ]),
               ),
-            ),
-            const SizedBox(width: 8),
-            BookmarkButton(
-              illust: illust,
-              variant: BookmarkButtonVariant.tonal,
-            ),
-          ],
-        ),
+              ...buildTrailingSlivers(),
+            ],
+          );
+        },
       ),
+      bottomNavigationBar: actionDock,
     );
   }
 
@@ -852,6 +1012,7 @@ class _Stat extends StatelessWidget {
           label,
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],

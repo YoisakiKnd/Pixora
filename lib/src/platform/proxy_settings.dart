@@ -60,18 +60,18 @@ class ProxySettings {
 class SystemProxyResolver {
   const SystemProxyResolver._();
 
-  static const _androidChannel = MethodChannel(
+  static const _platformChannel = MethodChannel(
     'io.github.yoisakiknd.pixora/system_proxy',
   );
 
-  /// 读取当前系统代理（含 Android），未启用或读取失败时返回 null。
+  /// 读取当前系统代理（含 Android / iOS），未启用或读取失败时返回 null。
   ///
-  /// Android 的 Wi-Fi / 全局代理**不会**出现在进程环境变量里，只能从
-  /// `ConnectivityManager.getDefaultProxy()` 读，必须走平台通道，因此是异步的。
+  /// Android 的 Wi-Fi / 全局代理与 iOS 的 CFNetwork 系统代理都**不会**出现在
+  /// 进程环境变量里，只能通过原生平台通道读取，因此是异步的。
   static Future<String?> resolveCurrent() async {
-    if (!Platform.isAndroid) return resolve();
+    if (!Platform.isAndroid && !Platform.isIOS) return resolve();
     try {
-      final result = await _androidChannel.invokeMapMethod<String, Object?>(
+      final result = await _platformChannel.invokeMapMethod<String, Object?>(
         'getSystemProxy',
       );
       final host = result?['host'];
@@ -85,7 +85,7 @@ class SystemProxyResolver {
     }
   }
 
-  /// 同步读取 Windows 注册表 / 环境变量里的系统代理。Android 请用
+  /// 同步读取 Windows 注册表 / 环境变量里的系统代理。Android / iOS 请用
   /// [resolveCurrent]。
   static String? resolve() {
     if (Platform.isWindows) return _resolveWindows();

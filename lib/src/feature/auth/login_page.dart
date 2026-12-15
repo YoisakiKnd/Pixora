@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_navigator.dart';
 import '../../app/providers.dart';
-import '../../platform/android_webview_authorization_launcher.dart';
+import '../../app/theme/pixora_tokens.dart';
+import '../../platform/in_app_webview_authorization_launcher.dart';
+import '../../widget/pixora_primitives.dart';
 import '../../widget/user_hint.dart';
 import 'manual_token_page.dart';
 
@@ -30,7 +32,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           .beginAuthorization(
             signUp: signUp,
             launcher: inApp
-                ? AndroidWebViewAuthorizationLauncher(
+                ? InAppWebViewAuthorizationLauncher(
                     context,
                     proxy: ref.read(effectiveProxyProvider),
                   )
@@ -46,94 +48,189 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = PixoraThemeExtension.of(context);
     final canOAuth = !Platform.isWindows || widget.protocolRegistered;
+    final supportsInApp = Platform.isAndroid || Platform.isIOS;
 
     return Scaffold(
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(24),
-            children: [
-              Icon(
-                Icons.brush_outlined,
-                size: 56,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Pixora',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 32),
-
-              if (!canOAuth)
-                const UserHint(
-                  compact: true,
-                  icon: Icons.link_off,
-                  title: '浏览器回调不可用',
-                  body:
-                      '无法注册 pixiv:// 协议（可能被系统策略限制），'
-                      '浏览器登录完成后无法自动返回。请改用 refresh_token 登录。',
-                  tone: UserHintTone.warning,
-                ),
-              if (!canOAuth) const SizedBox(height: 16),
-
-              FilledButton.icon(
-                onPressed: (_launching || !canOAuth)
-                    ? null
-                    : () => _startOAuth(inApp: Platform.isAndroid),
-                icon: const Icon(Icons.open_in_browser),
-                label: Text(Platform.isAndroid ? '在应用内登录' : '在浏览器中登录'),
-              ),
-              if (Platform.isAndroid) ...[
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _launching ? null : () => _startOAuth(),
-                  child: const Text('使用系统浏览器登录'),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '应用内登录会使用下方设置的 HTTP 代理。若系统浏览器显示“已被阻止”，请在网络代理设置中填写代理地址。',
-                  style: theme.textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: (_launching || !canOAuth)
-                    ? null
-                    : () =>
-                          _startOAuth(signUp: true, inApp: Platform.isAndroid),
-                child: const Text('没有账号？注册'),
-              ),
-              const Divider(height: 32),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const ManualTokenPage()),
-                ),
-                icon: const Icon(Icons.vpn_key_outlined),
-                label: const Text('使用 refresh_token 登录'),
-              ),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: () => AppNavigator.openProxySettings(context),
-                icon: const Icon(Icons.network_check_outlined),
-                label: const Text('网络代理设置'),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                '登录表单由 pixiv 官方网页提供，Pixora 不保存账号密码。',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.outline,
+      body: Stack(
+        children: [
+          // 柔和的顶部绘光渐变底纹，让登录页拥有品牌识别度又不显花哨。
+          Positioned(
+            top: -120,
+            left: -80,
+            right: -80,
+            height: 360,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.2),
+                    radius: 0.9,
+                    colors: [
+                      theme.colorScheme.primaryContainer.withValues(
+                        alpha: 0.55,
+                      ),
+                      ext.brandAccentGlow.withValues(alpha: 0.14),
+                      Colors.transparent,
+                    ],
+                  ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 28,
+                  ),
+                  children: [
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: ext.subtleShadowColor,
+                              blurRadius: 24,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: const PixoraBrandMark(size: 76),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'Pixora · 绘光',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '清爽、通透的第三方 Pixiv 画廊客户端',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+
+                    if (!canOAuth) ...[
+                      const UserHint(
+                        compact: true,
+                        icon: Icons.link_off,
+                        title: '浏览器回调不可用',
+                        body:
+                            '无法注册 pixiv:// 协议（可能被系统策略限制），'
+                            '浏览器登录完成后无法自动返回。请改用 refresh_token 登录。',
+                        tone: UserHintTone.warning,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: (_launching || !canOAuth)
+                                  ? null
+                                  : () => _startOAuth(inApp: supportsInApp),
+                              icon: const Icon(Icons.login_rounded),
+                              label: Text(
+                                supportsInApp ? '在应用内登录' : '在浏览器中登录',
+                              ),
+                            ),
+                            if (supportsInApp) ...[
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: _launching
+                                    ? null
+                                    : () => _startOAuth(),
+                                icon: const Icon(
+                                  Icons.open_in_browser_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('使用系统浏览器登录'),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                Platform.isIOS
+                                    ? '应用内登录在 iOS 17 及以上支持使用下方 HTTP 代理；若使用系统代理 / VPN 或需要复用 Safari 登录状态，也可选择系统浏览器登录。'
+                                    : '应用内登录会使用下方设置的 HTTP 代理。若系统浏览器显示“已被阻止”，请在网络代理设置中填写代理地址。',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  height: 1.45,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            TextButton(
+                              onPressed: (_launching || !canOAuth)
+                                  ? null
+                                  : () => _startOAuth(
+                                      signUp: true,
+                                      inApp: supportsInApp,
+                                    ),
+                              child: const Text('没有账号？注册 Pixiv 账号'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const ManualTokenPage(),
+                              ),
+                            ),
+                            icon: const Icon(Icons.vpn_key_outlined, size: 18),
+                            label: const Text('Token 登录'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () =>
+                                AppNavigator.openProxySettings(context),
+                            icon: const Icon(
+                              Icons.network_check_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('网络代理'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    Text(
+                      '登录表单由 pixiv 官方网页提供，Pixora 不保存账号密码。',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.outline,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

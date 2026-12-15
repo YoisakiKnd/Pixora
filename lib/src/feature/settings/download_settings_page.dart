@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -334,7 +336,8 @@ class _LocationCard extends StatelessWidget {
             FutureBuilder<ResolvedDownloadLocation>(
               future: resolvedDefault,
               builder: (context, snapshot) => Text(
-                snapshot.data?.label ?? '系统图片/Pixora',
+                snapshot.data?.label ??
+                    (Platform.isIOS ? '系统相册' : '系统图片/Pixora'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             )
@@ -346,7 +349,9 @@ class _LocationCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             location.isDefault
-                ? 'Android 与 Windows 均保存到用户可见的图片目录'
+                ? (Platform.isIOS
+                      ? '默认保存到系统相册；如需按子目录分类保存，请选择“文件”应用中的文件夹'
+                      : 'Android 与 Windows 均保存到用户可见的图片目录')
                 : '已使用系统授权的自定义保存目录',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,

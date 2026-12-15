@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,9 +8,12 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../../app/app_navigator.dart';
 import '../../api/pixiv_api.dart';
 import '../../app/providers.dart';
+import '../../app/theme/pixora_tokens.dart';
 import '../../data/settings/settings_controller.dart';
+import '../../widget/glass_surface.dart';
 import '../../widget/operation_feedback.dart';
 import '../../widget/pixora_colors.dart';
+import '../../widget/pixora_primitives.dart';
 import '../../widget/pixiv_image.dart';
 import '../../widget/scroll_to_top.dart';
 import '../../widget/user_hint.dart';
@@ -24,6 +29,7 @@ class IllustGridView extends ConsumerStatefulWidget {
     this.dimLabel,
     this.appendBookmarkedToEnd = false,
     this.keepAlive = false,
+    this.bottomPadding = 16,
   });
 
   final Paginator<Illust> Function(PixivApi api) createPaginator;
@@ -35,6 +41,9 @@ class IllustGridView extends ConsumerStatefulWidget {
   /// 在 TabBarView 等会销毁离屏子页的容器里保持状态：切换标签时保留已加载
   /// 内容，不重新请求；用户可用下拉刷新手动更新。
   final bool keepAlive;
+
+  /// 底部额外留白，用于给移动端悬浮导航胶囊留出空间。
+  final double bottomPadding;
 
   static const filteredMaskAsset = 'assets/illust_mask.webp';
 
@@ -245,7 +254,7 @@ class _IllustGridViewState extends ConsumerState<IllustGridView>
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
+              padding: EdgeInsets.fromLTRB(12, 16, 12, widget.bottomPadding),
               child: _FooterCell(
                 paginator: _paginator,
                 error: _error,
@@ -263,18 +272,33 @@ class _IllustGridViewState extends ConsumerState<IllustGridView>
         grid,
         Positioned(
           right: 16,
-          bottom: 16,
+          bottom: widget.bottomPadding + 4,
           child: ValueListenableBuilder<bool>(
             valueListenable: _showBackToTop,
-            builder: (context, visible, _) => AnimatedScale(
-              scale: visible ? 1 : 0,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutBack,
-              child: FloatingActionButton.small(
-                heroTag: null,
-                tooltip: '回到顶部',
-                onPressed: visible ? _scrollToStart : null,
-                child: const Icon(Icons.vertical_align_top),
+            builder: (context, visible, _) => IgnorePointer(
+              ignoring: !visible,
+              child: AnimatedScale(
+                scale: visible ? 1 : 0,
+                duration: PixoraMotion.fast,
+                curve: Curves.easeOutBack,
+                child: Tooltip(
+                  message: '回到顶部',
+                  child: GlassSurface(
+                    elevation: 5,
+                    borderRadius: BorderRadius.circular(PixoraRadius.panel),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(PixoraRadius.panel),
+                        onTap: visible ? _scrollToStart : null,
+                        child: const SizedBox.square(
+                          dimension: 42,
+                          child: Icon(Icons.arrow_upward_rounded, size: 20),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -284,38 +308,19 @@ class _IllustGridViewState extends ConsumerState<IllustGridView>
   }
 }
 
-/// 首屏加载时的骨架瀑布流：比居中转圈更接近最终版面，切换时不会跳。
-class IllustGridSkeleton extends StatefulWidget {
+/// 首屏加载时的流光骨架瀑布流：比居中转圈更接近最终版面，切换时不会跳。
+class IllustGridSkeleton extends StatelessWidget {
   const IllustGridSkeleton({super.key});
 
   /// 模拟真实作品常见的横竖比例，避免骨架看起来像整齐的表格。
   static const _ratios = [0.75, 1.0, 0.7, 1.33, 0.8, 0.66, 1.0, 0.75, 1.2];
 
   @override
-  State<IllustGridSkeleton> createState() => _IllustGridSkeletonState();
-}
-
-class _IllustGridSkeletonState extends State<IllustGridSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-    lowerBound: 0.45,
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
+    final ext = PixoraThemeExtension.of(context);
     return Semantics(
       label: '正在加载作品',
-      child: FadeTransition(
-        opacity: _pulse,
+      child: ShimmerScope(
         child: CustomScrollView(
           physics: const NeverScrollableScrollPhysics(),
           slivers: [
@@ -326,20 +331,42 @@ class _IllustGridSkeletonState extends State<IllustGridSkeleton>
                   crossAxisCount: IllustMasonrySliver.columnsFor(
                     constraints.crossAxisExtent,
                   ),
-                  mainAxisSpacing: IllustMasonrySliver.spacing,
+                  mainAxisSpacing: IllustMasonrySliver.spacing + 4,
                   crossAxisSpacing: IllustMasonrySliver.spacing,
-                  childCount: 24,
-                  itemBuilder: (context, index) => AspectRatio(
-                    aspectRatio: IllustGridSkeleton
-                        ._ratios[index % IllustGridSkeleton._ratios.length],
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(
-                          IllustMasonrySliver.radius,
+                  childCount: 18,
+                  itemBuilder: (context, index) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: _ratios[index % _ratios.length],
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: ext.shimmerBase,
+                            borderRadius: BorderRadius.circular(
+                              IllustMasonrySliver.radius,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 6),
+                      Container(
+                        height: 10,
+                        width: 110,
+                        decoration: BoxDecoration(
+                          color: ext.shimmerBase,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        height: 8,
+                        width: 68,
+                        decoration: BoxDecoration(
+                          color: ext.shimmerBase,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -368,8 +395,8 @@ class IllustMasonrySliver extends StatelessWidget {
   /// 目标卡片宽度。桌面宽窗口下用它把列数撑开，而不是把卡片拉成大色块。
   static const targetCardWidth = 260.0;
 
-  static const spacing = 4.0;
-  static const radius = 8.0;
+  static const spacing = 8.0;
+  static const radius = 12.0;
 
   /// 按可用宽度算列数：手机竖屏 2 列，窗口越宽列越多，上限 [maxColumns]。
   static int columnsFor(double width, {int maxColumns = 8}) {
@@ -391,10 +418,13 @@ class IllustMasonrySliver extends StatelessWidget {
       final cacheWidth = (cardWidth * MediaQuery.devicePixelRatioOf(context))
           .ceil();
       return SliverPadding(
-        padding: const EdgeInsets.all(spacing),
+        padding: const EdgeInsets.symmetric(
+          horizontal: spacing,
+          vertical: spacing,
+        ),
         sliver: SliverMasonryGrid.count(
           crossAxisCount: columns,
-          mainAxisSpacing: spacing,
+          mainAxisSpacing: spacing + 4,
           crossAxisSpacing: spacing,
           childCount: items.length,
           itemBuilder: (context, index) {
@@ -479,47 +509,141 @@ class _IllustCardBody extends ConsumerStatefulWidget {
 }
 
 class _IllustCardBodyState extends ConsumerState<_IllustCardBody> {
+  bool _hovered = false;
+
+  void _openActions() {
+    HapticFeedback.mediumImpact();
+    showIllustActionsSheet(context, ref, widget.current);
+  }
+
   @override
   Widget build(BuildContext context) {
     final current = widget.current;
     final masked = widget.dimmed || (widget.maskR18 && current.isRestricted);
     final corner = widget.bookmarkCorner;
+    final theme = Theme.of(context);
+    final ext = PixoraThemeExtension.of(context);
     final radius = BorderRadius.circular(IllustMasonrySliver.radius);
-    return AspectRatio(
-      // 模型保存的是 width / height。Masonry 项宽度固定，因此必须使用原始
-      // 比例，不能对高图强行裁成近似方形，否则预览会明显缩放失真。
-      aspectRatio: current.aspectRatio.clamp(0.25, 4.0),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          fit: StackFit.expand,
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onSecondaryTap: _openActions,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (masked)
-              Image.asset(IllustGridView.filteredMaskAsset, fit: BoxFit.cover)
-            else
-              PixivImage(
-                url: current.imageUrls.medium,
-                fit: BoxFit.cover,
-                cacheWidth: widget.cacheWidth,
-              ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                padding: EdgeInsets.fromLTRB(
-                  corner == BookmarkButtonCorner.bottomLeft ? 52 : 8,
-                  30,
-                  corner == BookmarkButtonCorner.bottomRight ? 52 : 8,
-                  7,
-                ),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xB3000000)],
+            AspectRatio(
+              // 模型保存的是 width / height。Masonry 项宽度固定，因此必须使用原始
+              // 比例，不能对高图强行裁成近似方形，否则预览会明显缩放失真。
+              aspectRatio: current.aspectRatio.clamp(0.25, 4.0),
+              child: AnimatedContainer(
+                duration: PixoraMotion.fast,
+                curve: PixoraMotion.curve,
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: _hovered
+                        ? theme.colorScheme.primary.withValues(alpha: 0.45)
+                        : ext.cardBorderColor,
+                    width: _hovered ? 1.2 : 0.75,
                   ),
                 ),
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AnimatedScale(
+                        scale: _hovered ? 1.025 : 1.0,
+                        duration: PixoraMotion.normal,
+                        curve: PixoraMotion.curve,
+                        child: masked
+                            ? Image.asset(
+                                IllustGridView.filteredMaskAsset,
+                                fit: BoxFit.cover,
+                              )
+                            : PixivImage(
+                                url: current.imageUrls.medium,
+                                fit: BoxFit.cover,
+                                cacheWidth: widget.cacheWidth,
+                              ),
+                      ),
+                      Positioned(
+                        top: 7,
+                        left: corner == BookmarkButtonCorner.topLeft ? 48 : 7,
+                        right: corner == BookmarkButtonCorner.topRight ? 48 : 7,
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            if (widget.dimmed)
+                              _LabelBadge(widget.dimLabel ?? '未达收藏门槛'),
+                            if (current.isR18)
+                              const _LabelBadge(
+                                'R18',
+                                accentDot: PixoraColors.r18,
+                              ),
+                            if (current.isR18G)
+                              const _LabelBadge(
+                                'R18G',
+                                accentDot: PixoraColors.r18g,
+                              ),
+                            if (current.isAiGenerated)
+                              const _LabelBadge(
+                                'AI',
+                                accentDot: PixoraColors.ai,
+                              ),
+                            if (current.isMultiPage)
+                              _LabelBadge(
+                                '${current.pageCount}P',
+                                icon: Icons.collections_outlined,
+                              ),
+                            if (current.isUgoira)
+                              const _LabelBadge(
+                                '动图',
+                                icon: Icons.play_arrow_rounded,
+                              ),
+                          ],
+                        ),
+                      ),
+                      // 墨水层盖在图片上面，提供干净的点击反馈与长按菜单。
+                      Positioned.fill(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            onTap: () =>
+                                AppNavigator.openIllust(context, current.id),
+                            onLongPress: _openActions,
+                            enableFeedback: false,
+                            splashColor: Colors.white24,
+                            highlightColor: Colors.black12,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: corner.isTop ? 7 : null,
+                        bottom: corner.isTop ? null : 7,
+                        left: corner.isLeft ? 7 : null,
+                        right: corner.isLeft ? null : 7,
+                        child: BookmarkButton(
+                          illust: current,
+                          onBookmarked: widget.onBookmarked,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            InkWell(
+              borderRadius: BorderRadius.circular(PixoraRadius.badge),
+              onTap: () => AppNavigator.openIllust(context, current.id),
+              onLongPress: _openActions,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -528,83 +652,26 @@ class _IllustCardBodyState extends ConsumerState<_IllustCardBody> {
                       current.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: theme.colorScheme.onSurface,
                         height: 1.25,
                       ),
                     ),
+                    const SizedBox(height: 1),
                     Text(
                       current.user.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        color: Colors.white70,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
                         height: 1.25,
                       ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            Positioned(
-              top: 6,
-              left: corner == BookmarkButtonCorner.topLeft ? 48 : 6,
-              right: corner == BookmarkButtonCorner.topRight ? 48 : 6,
-              child: Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  if (widget.dimmed)
-                    _LabelBadge(widget.dimLabel ?? '未达收藏门槛', Colors.black87),
-                  if (current.isR18) const _LabelBadge('R18', PixoraColors.r18),
-                  if (current.isR18G)
-                    const _LabelBadge('R18G', PixoraColors.r18g),
-                  if (current.isAiGenerated)
-                    const _LabelBadge('AI', PixoraColors.ai),
-                  if (current.isMultiPage)
-                    _LabelBadge(
-                      '${current.pageCount}',
-                      PixoraColors.neutralBadge,
-                      icon: Icons.collections_outlined,
-                    ),
-                  if (current.isUgoira)
-                    const _LabelBadge(
-                      '动图',
-                      PixoraColors.neutralBadge,
-                      icon: Icons.play_circle_outline,
-                    ),
-                ],
-              ),
-            ),
-            // 墨水层必须盖在图片上面：InkWell 的水波画在最近的 Material 上，
-            // 放在图片底下会被不透明的图片完全挡住，点击毫无反馈。
-            Positioned.fill(
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  onTap: () => AppNavigator.openIllust(context, current.id),
-                  onLongPress: () {
-                    HapticFeedback.mediumImpact();
-                    showIllustActionsSheet(context, ref, current);
-                  },
-                  // 长按自带的系统震动与上面的触感重复。
-                  enableFeedback: false,
-                  splashColor: Colors.white24,
-                  highlightColor: Colors.black12,
-                ),
-              ),
-            ),
-            Positioned(
-              top: corner.isTop ? 6 : null,
-              bottom: corner.isTop ? null : 6,
-              left: corner.isLeft ? 6 : null,
-              right: corner.isLeft ? null : 6,
-              child: BookmarkButton(
-                illust: current,
-                onBookmarked: widget.onBookmarked,
               ),
             ),
           ],
@@ -615,22 +682,31 @@ class _IllustCardBodyState extends ConsumerState<_IllustCardBody> {
 }
 
 class _LabelBadge extends StatelessWidget {
-  const _LabelBadge(this.text, this.color, {this.icon});
+  const _LabelBadge(this.text, {this.accentDot, this.icon});
 
   final String text;
-  final Color color;
+  final Color? accentDot;
   final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
     decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(5),
+      color: PixoraColors.neutralBadge,
+      borderRadius: BorderRadius.circular(PixoraRadius.badge),
+      border: Border.all(color: const Color(0x2EFFFFFF), width: 0.5),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (accentDot case final dot?) ...[
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+        ],
         if (icon case final icon?) ...[
           Icon(icon, size: 11, color: Colors.white),
           const SizedBox(width: 2),
@@ -640,8 +716,9 @@ class _LabelBadge extends StatelessWidget {
           style: const TextStyle(
             color: Colors.white,
             fontSize: 10,
-            fontWeight: FontWeight.bold,
-            height: 1.2,
+            fontWeight: FontWeight.w600,
+            height: 1.15,
+            fontFeatures: [FontFeature.tabularFigures()],
           ),
         ),
       ],

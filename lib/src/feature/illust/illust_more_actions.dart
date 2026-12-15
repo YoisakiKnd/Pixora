@@ -25,12 +25,38 @@ class IllustMoreActions {
         .success(key: 'illust-copy', title: '已复制作品链接');
   }
 
+  /// 计算 iPad / macOS 分享弹窗的锚点，避免 `UIActivityViewController` 缺少
+  /// `sharePositionOrigin` 抛异常。
+  static Rect? shareOriginFromContext(BuildContext? context) {
+    if (context == null) return null;
+    final renderObject = context.findRenderObject();
+    if (renderObject is RenderBox &&
+        renderObject.hasSize &&
+        !renderObject.size.isEmpty) {
+      return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+    }
+    final size = MediaQuery.maybeSizeOf(context);
+    if (size != null && !size.isEmpty) {
+      return Rect.fromCenter(
+        center: Offset(size.width / 2, size.height / 2),
+        width: 1,
+        height: 1,
+      );
+    }
+    return null;
+  }
+
   /// 系统分享。
-  static Future<void> share(WidgetRef ref, Illust illust) async {
+  static Future<void> share(
+    WidgetRef ref,
+    Illust illust, {
+    BuildContext? context,
+  }) async {
     try {
       await SharePlus.instance.share(
         ShareParams(
           text: '${illust.title} - ${illust.user.name}\n${webUrl(illust.id)}',
+          sharePositionOrigin: shareOriginFromContext(context),
         ),
       );
     } catch (error) {

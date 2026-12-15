@@ -1,10 +1,12 @@
 import 'dart:io';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_navigator.dart';
 import '../../app/providers.dart';
+import '../../app/theme/pixora_tokens.dart';
 import '../../data/download/download_manager.dart';
 import '../../data/download/download_task.dart';
 import '../../widget/pixiv_image.dart';
@@ -49,8 +51,10 @@ class DownloadsPage extends ConsumerWidget {
                   '在作品详情页或长按卡片选择“下载原图”即可加入队列。\n'
                   '${NetworkHints.downloadNeedProxy}',
             )
-          : ListView.builder(
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
               itemCount: tasks.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, index) => _TaskTile(task: tasks[index]),
             ),
     );
@@ -68,21 +72,27 @@ class _TaskTile extends ConsumerWidget {
     final storage = ref.read(downloadStorageProvider);
     final theme = Theme.of(context);
 
-    return ListTile(
-      leading: PixivImage(
-        url: task.thumbnailUrl,
-        width: 48,
-        height: 48,
-        borderRadius: BorderRadius.circular(6),
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        leading: PixivImage(
+          url: task.thumbnailUrl,
+          width: 52,
+          height: 52,
+          borderRadius: BorderRadius.circular(PixoraRadius.badge),
+        ),
+        title: Text(
+          task.page == 0 ? task.title : '${task.title} (p${task.page})',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall,
+        ),
+        subtitle: _subtitle(theme, storage.displayPath(task.savePath)),
+        trailing: _actions(manager),
+        onTap: () => AppNavigator.openIllust(context, task.illustId),
       ),
-      title: Text(
-        task.page == 0 ? task.title : '${task.title} (p${task.page})',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: _subtitle(theme, storage.displayPath(task.savePath)),
-      trailing: _actions(manager),
-      onTap: () => AppNavigator.openIllust(context, task.illustId),
     );
   }
 
@@ -94,9 +104,20 @@ class _TaskTile extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              LinearProgressIndicator(value: task.progress),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(PixoraRadius.pill),
+                child: LinearProgressIndicator(
+                  value: task.progress,
+                  minHeight: 5,
+                ),
+              ),
               const SizedBox(height: 4),
-              Text(_progressLabel(), style: theme.textTheme.bodySmall),
+              Text(
+                _progressLabel(),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ],
           ),
         );

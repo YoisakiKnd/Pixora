@@ -1,9 +1,13 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_navigator.dart';
 import '../../api/pixiv_api.dart';
 import '../../app/providers.dart';
+import '../../app/theme/pixora_tokens.dart';
+import '../../widget/display_format.dart';
 import '../../widget/operation_feedback.dart';
 import '../../widget/pixiv_image.dart';
 import '../../widget/user_hint.dart';
@@ -44,8 +48,9 @@ class _UserPageState extends ConsumerState<UserPage> {
           .read(pixivApiProvider)
           .user
           .detail(widget.userId);
+      if (!mounted) return;
       ref.read(objectPoolProvider).users.put(detail.user);
-      if (mounted) setState(() => _detail = detail);
+      setState(() => _detail = detail);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -83,31 +88,85 @@ class _UserPageState extends ConsumerState<UserPage> {
       if (isSelf) ('私密收藏', _bookmarkTab(Restrict.private)),
     ];
 
+    final theme = Theme.of(context);
+    final ext = PixoraThemeExtension.of(context);
+    final bgUrl = detail.profile.backgroundImageUrl;
+    final hasBg = bgUrl != null && bgUrl.isNotEmpty;
+
     return DefaultTabController(
       length: tabs.length,
       initialIndex: widget.initialTab.clamp(0, tabs.length - 1),
       child: Scaffold(
-        appBar: widget.showAppBar
-            ? AppBar(title: Text(detail.user.name))
-            : AppBar(
-                title: const Text('我的'),
-                automaticallyImplyLeading: false,
-                actions: [
+        body: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) => [
+            SliverAppBar(
+              expandedHeight: hasBg ? 176 : 112,
+              pinned: true,
+              automaticallyImplyLeading: widget.showAppBar,
+              title: Text(widget.showAppBar ? detail.user.name : '我的'),
+              actions: [
+                if (!widget.showAppBar)
                   IconButton(
                     icon: const Icon(Icons.settings_outlined),
                     tooltip: '设置',
                     onPressed: () => AppNavigator.openSettings(context),
                   ),
-                ],
+              ],
+              flexibleSpace: FlexibleSpaceBar(
+                collapseMode: CollapseMode.parallax,
+                background: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (hasBg)
+                      PixivImage(url: bgUrl, fit: BoxFit.cover)
+                    else
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              theme.colorScheme.primaryContainer.withValues(
+                                alpha: 0.7,
+                              ),
+                              theme.colorScheme.surface,
+                            ],
+                          ),
+                        ),
+                      ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            theme.colorScheme.surface.withValues(
+                              alpha: hasBg ? 0.55 : 0.25,
+                            ),
+                            Colors.transparent,
+                            theme.colorScheme.surface,
+                          ],
+                          stops: const [0.0, 0.45, 1.0],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-        body: Column(
-          children: [
-            _header(detail, isSelf),
-            TabBar(tabs: [for (final (label, _) in tabs) Tab(text: label)]),
-            Expanded(
-              child: TabBarView(children: [for (final (_, view) in tabs) view]),
+            ),
+            SliverToBoxAdapter(child: _header(detail, isSelf)),
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _StickyTabBarDelegate(
+                backgroundColor: theme.colorScheme.surface,
+                borderColor: ext.cardBorderColor,
+                tabBar: TabBar(
+                  tabs: [for (final (label, _) in tabs) Tab(text: label)],
+                ),
+              ),
             ),
           ],
+          body: TabBarView(children: [for (final (_, view) in tabs) view]),
         ),
       ),
     );
@@ -115,45 +174,90 @@ class _UserPageState extends ConsumerState<UserPage> {
 
   Widget _header(UserDetail detail, bool isSelf) {
     final theme = Theme.of(context);
+    final ext = PixoraThemeExtension.of(context);
+    final bio = detail.user.comment?.trim() ?? '';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              ClipOval(
-                child: PixivImage(
-                  url: detail.user.profileImageUrls.best,
-                  width: 64,
-                  height: 64,
+              Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: theme.colorScheme.surface,
+                  border: Border.all(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.45),
+                    width: 1.5,
+                  ),
+                ),
+                child: ClipOval(
+                  child: PixivImage(
+                    url: detail.user.profileImageUrls.best,
+                    width: 66,
+                    height: 66,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(detail.user.name, style: theme.textTheme.titleMedium),
                     Text(
-                      '@${detail.user.account} · Pixiv ID ${detail.user.id}',
+                      detail.user.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '@${detail.user.account} · ID ${detail.user.id}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.outline,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
-              if (!isSelf) FollowButton(user: detail.user),
+              if (!isSelf) ...[
+                const SizedBox(width: 8),
+                FollowButton(user: detail.user),
+              ],
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              _ProfileMetric('关注', detail.profile.totalFollowUsers),
-              _ProfileMetric('插画', detail.profile.totalIllusts),
-              _ProfileMetric('漫画', detail.profile.totalManga),
-              _ProfileMetric('收藏', detail.profile.totalIllustBookmarksPublic),
-            ],
+          if (bio.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              DisplayFormat.plainTextFromHtml(bio),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(PixoraRadius.panel),
+              border: Border.all(color: ext.cardBorderColor),
+            ),
+            child: Row(
+              children: [
+                _ProfileMetric('关注', detail.profile.totalFollowUsers),
+                _ProfileMetric('插画', detail.profile.totalIllusts),
+                _ProfileMetric('漫画', detail.profile.totalManga),
+                _ProfileMetric('收藏', detail.profile.totalIllustBookmarksPublic),
+              ],
+            ),
           ),
         ],
       ),
@@ -196,18 +300,64 @@ class _ProfileMetric extends StatelessWidget {
   final int value;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: Column(
-      children: [
-        Text(
-          '$value',
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 2),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-      ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            DisplayFormat.count(value),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StickyTabBarDelegate extends SliverPersistentHeaderDelegate {
+  const _StickyTabBarDelegate({
+    required this.tabBar,
+    required this.backgroundColor,
+    required this.borderColor,
+  });
+
+  final TabBar tabBar;
+  final Color backgroundColor;
+  final Color borderColor;
+
+  @override
+  double get minExtent => tabBar.preferredSize.height;
+
+  @override
+  double get maxExtent => tabBar.preferredSize.height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: backgroundColor,
+      border: Border(bottom: BorderSide(color: borderColor)),
     ),
+    child: tabBar,
   );
+
+  @override
+  bool shouldRebuild(covariant _StickyTabBarDelegate oldDelegate) =>
+      tabBar != oldDelegate.tabBar ||
+      backgroundColor != oldDelegate.backgroundColor ||
+      borderColor != oldDelegate.borderColor;
 }

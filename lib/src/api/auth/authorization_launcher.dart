@@ -1,11 +1,10 @@
 /// 打开 pixiv 授权页的抽象。
 ///
-/// Android 可选应用内 WebView 或系统浏览器；其他平台使用系统浏览器。
+/// Android 与 iOS 可选应用内 WebView 或系统浏览器；其他平台使用系统浏览器。
 abstract interface class AuthorizationLauncher {
   /// 打开授权页。
   ///
-  /// 返回非 null ⇒ launcher 自己捕获了回调（如 iOS 的
-  /// ASWebAuthenticationSession，本项目暂未实现）。
+  /// 返回非 null ⇒ launcher 自己捕获了回调（如应用内 WebView）。
   /// 返回 null ⇒ 用户已被送到外部浏览器，回调会异步经由深链抵达。
   Future<Uri?> launch(Uri authorizeUrl);
 

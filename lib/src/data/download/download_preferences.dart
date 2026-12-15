@@ -1,6 +1,11 @@
 import 'dart:convert';
 
-enum DownloadLocationKind { systemDefault, fileSystem, androidTree }
+enum DownloadLocationKind {
+  systemDefault,
+  fileSystem,
+  androidTree,
+  iosBookmark,
+}
 
 class DownloadLocationPreference {
   const DownloadLocationPreference._({
@@ -21,6 +26,15 @@ class DownloadLocationPreference {
     required String uri,
     required String label,
   }) : this._(kind: DownloadLocationKind.androidTree, value: uri, label: label);
+
+  const DownloadLocationPreference.iosBookmark({
+    required String bookmark,
+    required String label,
+  }) : this._(
+         kind: DownloadLocationKind.iosBookmark,
+         value: bookmark,
+         label: label,
+       );
 
   final DownloadLocationKind kind;
   final String? value;
@@ -59,6 +73,14 @@ class DownloadLocationPreference {
           value.isNotEmpty) {
         return DownloadLocationPreference.androidTree(
           uri: value,
+          label: label is String && label.isNotEmpty ? label : '自定义文件夹',
+        );
+      }
+      if (kind == DownloadLocationKind.iosBookmark &&
+          value is String &&
+          value.isNotEmpty) {
+        return DownloadLocationPreference.iosBookmark(
+          bookmark: value,
           label: label is String && label.isNotEmpty ? label : '自定义文件夹',
         );
       }

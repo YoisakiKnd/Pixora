@@ -5,6 +5,7 @@ import '../api/auth/secret_store.dart';
 /// [SecretStore] 的平台实现。
 ///
 /// * Android：EncryptedSharedPreferences（底层是 Keystore）
+/// * iOS：Keychain（`first_unlock_this_device`，不随备份迁移到其他设备）
 /// * Windows：DPAPI 加密的 JSON 文件（flutter_secure_storage_windows 3.x 的
 ///   默认实现 DpapiJsonFileMapStorage），加解密绑定当前 Windows 用户账户。
 ///   注意**不是**凭据管理器 —— Credential Manager 只是该插件的
@@ -19,6 +20,9 @@ class SecureSecretStore implements SecretStore {
   SecureSecretStore()
     : _storage = const FlutterSecureStorage(
         aOptions: AndroidOptions(encryptedSharedPreferences: true),
+        iOptions: IOSOptions(
+          accessibility: KeychainAccessibility.first_unlock_this_device,
+        ),
       );
 
   final FlutterSecureStorage _storage;

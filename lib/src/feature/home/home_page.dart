@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_navigator.dart';
 import '../../api/pixiv_api.dart';
 import '../../app/providers.dart';
+import '../../app/theme/pixora_tokens.dart';
 import '../../data/auth/auth_state.dart';
+import '../../widget/glass_surface.dart';
 import '../../widget/pixiv_image.dart';
+import '../../widget/pixora_primitives.dart';
 import '../../widget/scroll_to_top.dart';
 import '../../widget/user_hint.dart';
 import '../auth/login_page.dart';
@@ -58,6 +62,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _select(int value) {
+    HapticFeedback.selectionClick();
     if (value == _index) {
       _reselect[value].trigger();
       return;
@@ -66,6 +71,12 @@ class _HomePageState extends ConsumerState<HomePage> {
       _index = value;
       _visited.add(value);
     });
+  }
+
+  void _openSearch() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const SearchPage()));
   }
 
   @override
@@ -87,15 +98,23 @@ class _HomePageState extends ConsumerState<HomePage> {
       controller: _reselect[index],
       child: _visited.contains(index) ? build() : const SizedBox.shrink(),
     );
-    final pages = <Widget>[
-      lazy(0, _discoverTab),
-      lazy(1, _followTab),
-      lazy(2, () => _rankingTab(rankingMode, configured: rankingConfigured)),
-    ];
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final useRail = constraints.maxWidth >= 760;
+        final bottomPadding = useRail ? 20.0 : 96.0;
+        final pages = <Widget>[
+          lazy(0, () => _discoverTab(bottomPadding: bottomPadding)),
+          lazy(1, () => _followTab(bottomPadding: bottomPadding)),
+          lazy(
+            2,
+            () => _rankingTab(
+              rankingMode,
+              configured: rankingConfigured,
+              bottomPadding: bottomPadding,
+            ),
+          ),
+        ];
+
         final content = Column(
           children: [
             if (authState is AuthNeedsReauth) const _ReauthBanner(),
@@ -123,109 +142,178 @@ class _HomePageState extends ConsumerState<HomePage> {
           ],
         );
 
-        return Scaffold(
-          appBar: AppBar(
-            automaticallyImplyLeading: false,
-            title: Text(
-              const ['发现', '动态', '排行榜'][_index],
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            actions: [
-              if (account != null)
-                IconButton(
-                  icon: const Icon(Icons.notifications_none),
-                  tooltip: '通知',
-                  onPressed: () => AppNavigator.openNotifications(context),
+        final theme = Theme.of(context);
+        final ext = PixoraThemeExtension.of(context);
+        final wideHeader = constraints.maxWidth >= 520;
+
+        return CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
+            const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+                _openSearch,
+            const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+                _openSearch,
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              extendBody: !useRail,
+              appBar: AppBar(
+                automaticallyImplyLeading: false,
+                titleSpacing: 16,
+                title: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!useRail) ...[
+                      const PixoraBrandMark(size: 26),
+                      const SizedBox(width: 10),
+                    ],
+                    Text(const ['发现', '动态', '排行榜'][_index]),
+                  ],
                 ),
-              IconButton(
-                icon: const Icon(Icons.search),
-                tooltip: '搜索',
-                onPressed: () => Navigator.of(
-                  context,
-                ).push(MaterialPageRoute(builder: (_) => const SearchPage())),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => AppNavigator.openPersonalHub(context),
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: ClipOval(
-                      child: PixivImage(
-                        url: account?.profileImageUrl,
-                        width: 34,
-                        height: 34,
+                actions: [
+                  if (wideHeader)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(PixoraRadius.pill),
+                        onTap: _openSearch,
+                        child: Container(
+                          height: 36,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainer,
+                            borderRadius: BorderRadius.circular(
+                              PixoraRadius.pill,
+                            ),
+                            border: Border.all(color: ext.cardBorderColor),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.search_rounded,
+                                size: 17,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '搜索作品、画师或 PID',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    IconButton(
+                      icon: const Icon(Icons.search_rounded),
+                      tooltip: '搜索',
+                      onPressed: _openSearch,
+                    ),
+                  if (account != null)
+                    IconButton(
+                      icon: const Icon(Icons.notifications_none_rounded),
+                      tooltip: '通知',
+                      onPressed: () => AppNavigator.openNotifications(context),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => AppNavigator.openPersonalHub(context),
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.4,
+                            ),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: ClipOval(
+                          child: PixivImage(
+                            url: account?.profileImageUrl,
+                            width: 30,
+                            height: 30,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-          body: useRail
-              ? Row(
-                  children: [
-                    NavigationRail(
-                      selectedIndex: _index,
-                      labelType: NavigationRailLabelType.all,
-                      onDestinationSelected: _select,
-                      destinations: const [
-                        NavigationRailDestination(
-                          icon: Icon(Icons.explore_outlined),
-                          selectedIcon: Icon(Icons.explore),
-                          label: Text('发现'),
+              body: useRail
+                  ? Row(
+                      children: [
+                        NavigationRail(
+                          selectedIndex: _index,
+                          labelType: NavigationRailLabelType.all,
+                          leading: const Padding(
+                            padding: EdgeInsets.only(top: 6, bottom: 14),
+                            child: PixoraBrandMark(size: 34),
+                          ),
+                          trailing: Expanded(
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: IconButton(
+                                  tooltip: '设置',
+                                  icon: const Icon(Icons.settings_outlined),
+                                  onPressed: () =>
+                                      AppNavigator.openSettings(context),
+                                ),
+                              ),
+                            ),
+                          ),
+                          onDestinationSelected: _select,
+                          destinations: const [
+                            NavigationRailDestination(
+                              icon: Icon(Icons.explore_outlined),
+                              selectedIcon: Icon(Icons.explore_rounded),
+                              label: Text('发现'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.dynamic_feed_outlined),
+                              selectedIcon: Icon(Icons.dynamic_feed_rounded),
+                              label: Text('动态'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.leaderboard_outlined),
+                              selectedIcon: Icon(Icons.leaderboard_rounded),
+                              label: Text('排行'),
+                            ),
+                          ],
                         ),
-                        NavigationRailDestination(
-                          icon: Icon(Icons.dynamic_feed_outlined),
-                          selectedIcon: Icon(Icons.dynamic_feed),
-                          label: Text('动态'),
-                        ),
-                        NavigationRailDestination(
-                          icon: Icon(Icons.leaderboard_outlined),
-                          selectedIcon: Icon(Icons.leaderboard),
-                          label: Text('排行'),
-                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: content),
                       ],
+                    )
+                  : content,
+              bottomNavigationBar: useRail
+                  ? null
+                  : _FloatingNavBar(
+                      selectedIndex: _index,
+                      onSelected: _select,
                     ),
-                    const VerticalDivider(width: 1),
-                    Expanded(child: content),
-                  ],
-                )
-              : content,
-          bottomNavigationBar: useRail
-              ? null
-              : NavigationBar(
-                  selectedIndex: _index,
-                  onDestinationSelected: _select,
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.explore_outlined),
-                      selectedIcon: Icon(Icons.explore),
-                      label: '发现',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.dynamic_feed_outlined),
-                      selectedIcon: Icon(Icons.dynamic_feed),
-                      label: '动态',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.leaderboard_outlined),
-                      selectedIcon: Icon(Icons.leaderboard),
-                      label: '排行',
-                    ),
-                  ],
-                ),
+            ),
+          ),
         );
       },
     );
   }
 
-  Widget _discoverTab() => IllustGridView(
+  Widget _discoverTab({required double bottomPadding}) => IllustGridView(
     // key 里带上分区：切换时重建分页器，避免把上一个分区的数据留在池里。
     key: ValueKey(_discoverSection),
     emptyHint: _discoverEmptyHint(_discoverSection),
     appendBookmarkedToEnd: _discoverSection == DiscoverSection.recommended,
+    bottomPadding: bottomPadding,
     createPaginator: (api) => Paginator<Illust>(
       first: () => switch (_discoverSection) {
         DiscoverSection.recommended => api.illust.recommended(),
@@ -261,9 +349,14 @@ class _HomePageState extends ConsumerState<HomePage> {
         DiscoverSection.mypixiv => '好P友还没有新作品。可去搜索或关注更多画师',
       };
 
-  Widget _followTab() => const _ActivityTab();
+  Widget _followTab({required double bottomPadding}) =>
+      _ActivityTab(bottomPadding: bottomPadding);
 
-  Widget _rankingTab(RankingMode rankingMode, {required bool configured}) {
+  Widget _rankingTab(
+    RankingMode rankingMode, {
+    required bool configured,
+    required double bottomPadding,
+  }) {
     if (!configured) {
       return RankingPreferencesEditor(
         firstRun: true,
@@ -276,6 +369,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     return IllustGridView(
       key: ValueKey(rankingMode),
       emptyHint: '这个榜单暂无数据。可切换其他榜单，或检查网络后重试',
+      bottomPadding: bottomPadding,
       createPaginator: (api) => Paginator<Illust>(
         first: () => api.illust.ranking(mode: rankingMode),
         byNextUrl: api.illust.nextIllusts,
@@ -285,8 +379,119 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 }
 
+class _FloatingNavBar extends StatelessWidget {
+  const _FloatingNavBar({
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  static const _items = <(IconData, IconData, String)>[
+    (Icons.explore_outlined, Icons.explore_rounded, '发现'),
+    (Icons.dynamic_feed_outlined, Icons.dynamic_feed_rounded, '动态'),
+    (Icons.leaderboard_outlined, Icons.leaderboard_rounded, '排行'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      child: Center(
+        heightFactor: 1,
+        child: GlassSurface(
+          elevation: 8,
+          padding: const EdgeInsets.all(5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < _items.length; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                _FloatingNavItem(
+                  icon: selectedIndex == i ? _items[i].$2 : _items[i].$1,
+                  label: _items[i].$3,
+                  selected: selectedIndex == i,
+                  theme: theme,
+                  onTap: () => onSelected(i),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatingNavItem extends StatelessWidget {
+  const _FloatingNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.theme,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final ThemeData theme;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(PixoraRadius.pill),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: PixoraMotion.fast,
+        curve: PixoraMotion.curve,
+        padding: EdgeInsets.symmetric(
+          horizontal: selected ? 18 : 16,
+          vertical: 9,
+        ),
+        decoration: BoxDecoration(
+          color: selected
+              ? theme.colorScheme.primaryContainer
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(PixoraRadius.pill),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 20,
+              color: selected
+                  ? theme.colorScheme.onPrimaryContainer
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected
+                    ? theme.colorScheme.onPrimaryContainer
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _ActivityTab extends ConsumerStatefulWidget {
-  const _ActivityTab();
+  const _ActivityTab({this.bottomPadding = 16});
+
+  final double bottomPadding;
 
   @override
   ConsumerState<_ActivityTab> createState() => _ActivityTabState();
@@ -363,6 +568,7 @@ class _ActivityTabState extends ConsumerState<_ActivityTab>
                 child: IllustGridView(
                   emptyHint: '关注的画师还没有新作品。可去发现页看看推荐',
                   keepAlive: true,
+                  bottomPadding: widget.bottomPadding,
                   createPaginator: (api) => Paginator<Illust>(
                     first: () => api.illust.followTimeline(),
                     byNextUrl: api.illust.nextIllusts,
@@ -372,7 +578,10 @@ class _ActivityTabState extends ConsumerState<_ActivityTab>
               ),
               ScrollToTopScope(
                 controller: _inner[1],
-                child: _BookmarkListView(userId: userId),
+                child: _BookmarkListView(
+                  userId: userId,
+                  bottomPadding: widget.bottomPadding,
+                ),
               ),
               ScrollToTopScope(
                 controller: _inner[2],
@@ -388,9 +597,10 @@ class _ActivityTabState extends ConsumerState<_ActivityTab>
 
 /// 收藏标签：顶部用「公开 / 私密」切换，而不是单独占一个顶级标签。
 class _BookmarkListView extends ConsumerStatefulWidget {
-  const _BookmarkListView({required this.userId});
+  const _BookmarkListView({required this.userId, this.bottomPadding = 16});
 
   final int userId;
+  final double bottomPadding;
 
   @override
   ConsumerState<_BookmarkListView> createState() => _BookmarkListViewState();
@@ -493,6 +703,7 @@ class _BookmarkListViewState extends ConsumerState<_BookmarkListView>
             userId: widget.userId,
             restrict: _restrict,
             tag: _tag,
+            bottomPadding: widget.bottomPadding,
           ),
         ),
       ],
@@ -506,6 +717,7 @@ class _BookmarkGrid extends StatelessWidget {
     required this.userId,
     required this.restrict,
     this.tag,
+    this.bottomPadding = 16,
   });
 
   final int userId;
@@ -513,6 +725,7 @@ class _BookmarkGrid extends StatelessWidget {
 
   /// 收藏分类标签筛选。null 表示不筛选。
   final String? tag;
+  final double bottomPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -524,6 +737,7 @@ class _BookmarkGrid extends StatelessWidget {
           ? '没有私密收藏。可在作品卡片或详情页收藏后切换为私密'
           : '还没有收藏。可在发现页点卡片左上角收藏按钮添加',
       keepAlive: true,
+      bottomPadding: bottomPadding,
       createPaginator: (api) => Paginator<Illust>(
         first: () =>
             api.bookmark.illusts(userId, restrict: restrict, tag: selectedTag),
@@ -541,7 +755,7 @@ class _BookmarkGrid extends StatelessWidget {
   }
 }
 
-/// 发现页的分区切换。
+/// 发现页的分区切换（轻量圆润胶囊分段条）。
 class _DiscoverChips extends StatelessWidget {
   const _DiscoverChips({
     required this.selected,
@@ -555,17 +769,17 @@ class _DiscoverChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 48,
+    height: 44,
     child: ListView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
       children: [
         for (final section in DiscoverSection.values)
           if (section != DiscoverSection.mypixiv || includeMypixiv) ...[
-            ChoiceChip(
-              label: Text(section.label),
+            _SegmentPill(
+              label: section.label,
               selected: section == selected,
-              onSelected: (_) => onSelected(section),
+              onTap: () => onSelected(section),
             ),
             const SizedBox(width: 8),
           ],
@@ -574,7 +788,7 @@ class _DiscoverChips extends StatelessWidget {
   );
 }
 
-/// 排行榜切换：一排 chip，一次点击即可切换（下拉框需要点两次）。
+/// 排行榜切换：一排紧凑胶囊，一次点击即可切换。
 class _RankingChips extends StatelessWidget {
   const _RankingChips({
     required this.modes,
@@ -590,30 +804,92 @@ class _RankingChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return SizedBox(
-      height: 48,
+      height: 44,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
         itemCount: modes.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final mode = modes[index];
           return Tooltip(
             message: mode.isRestricted ? '需账号允许 R18 内容' : mode.label,
-            child: ChoiceChip(
-              label: Text(mode.label),
-              avatar: mode.isRestricted
+            child: _SegmentPill(
+              label: mode.label,
+              selected: mode == selected,
+              leading: mode.isRestricted
                   ? Icon(
                       Icons.no_adult_content_outlined,
-                      size: 16,
+                      size: 14,
                       color: theme.colorScheme.error,
                     )
                   : null,
-              selected: mode == selected,
-              onSelected: (_) => onSelected(mode),
+              onTap: () => onSelected(mode),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _SegmentPill extends StatelessWidget {
+  const _SegmentPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.leading,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = PixoraThemeExtension.of(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(PixoraRadius.pill),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: PixoraMotion.fast,
+          curve: PixoraMotion.curve,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected
+                ? theme.colorScheme.primaryContainer
+                : theme.colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(PixoraRadius.pill),
+            border: Border.all(
+              color: selected
+                  ? theme.colorScheme.primary.withValues(alpha: 0.3)
+                  : ext.cardBorderColor,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (leading case final leading?) ...[
+                leading,
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected
+                      ? theme.colorScheme.onPrimaryContainer
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

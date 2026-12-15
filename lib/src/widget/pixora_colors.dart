@@ -14,15 +14,19 @@ class PixoraColors {
   /// 私密收藏 / 私密关注（锁形）。
   static const bookmarkPrivate = Color(0xFFB388FF);
 
-  /// R-18 标签。
-  static const r18 = Color(0xFFE53935);
+  /// R-18 标签（克制的深珊瑚红）。
+  static const r18 = Color(0xFFD9434F);
 
-  /// R-18G 标签。
-  static const r18g = Color(0xFF8E24AA);
+  /// R-18G 标签（沉稳紫红）。
+  static const r18g = Color(0xFF8E3B9E);
 
-  /// AI 生成标签。
-  static const ai = Color(0xFF3949AB);
+  /// AI 生成标签（柔和靛青）。
+  static const ai = Color(0xFF4B63B8);
 
-  /// 多图 / 动图等中性标记的底色。
-  static const neutralBadge = Color(0xCC000000);
+  /// 多图 / 动图等中性半透明浮层底色。
+  static const neutralBadge = Color(0x99101410);
+
+  /// 品牌绘光主绿与暖光点。
+  static const brand = Color(0xFF79A85B);
+  static const brandGlow = Color(0xFFF2D49B);
 }

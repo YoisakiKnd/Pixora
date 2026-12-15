@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_navigator.dart';
 import '../../api/pixiv_api.dart';
 import '../../app/providers.dart';
+import '../../app/theme/pixora_tokens.dart';
 import '../../widget/pixora_colors.dart';
 import '../../widget/operation_feedback.dart';
 import '../mute/mute_actions.dart';
@@ -11,17 +12,29 @@ import 'bookmark_toggle.dart';
 import 'download_pages_sheet.dart';
 import 'illust_more_actions.dart';
 
+enum _SheetFollowUp { downloadPages, mute, report }
+
 Future<void> showIllustActionsSheet(
   BuildContext context,
   WidgetRef ref,
   Illust illust,
 ) async {
-  await showModalBottomSheet<void>(
+  final followUp = await showModalBottomSheet<_SheetFollowUp>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (sheetContext) => _IllustActionsSheet(illust: illust),
   );
+  if (followUp == null || !context.mounted) return;
+  final current = ref.read(objectPoolProvider).illusts.get(illust.id) ?? illust;
+  switch (followUp) {
+    case _SheetFollowUp.downloadPages:
+      await showDownloadPagesSheet(context, ref, current);
+    case _SheetFollowUp.mute:
+      await showMuteSheet(context, ref, current);
+    case _SheetFollowUp.report:
+      await showIllustReportSheet(context, ref, current);
+  }
 }
 
 class _IllustActionsSheet extends ConsumerStatefulWidget {
@@ -112,16 +125,14 @@ class _IllustActionsSheetState extends ConsumerState<_IllustActionsSheet> {
     AppNavigator.openIllust(context, widget.illust.id);
   }
 
-  Future<void> _chooseDownloadPages() async {
+  void _chooseDownloadPages() {
     final illust = _current;
     if (!illust.isMultiPage || !mounted) return;
-    Navigator.of(context).pop();
-    await showDownloadPagesSheet(context, ref, illust);
+    Navigator.of(context).pop(_SheetFollowUp.downloadPages);
   }
 
-  Future<void> _openMuteSheet() async {
-    Navigator.of(context).pop();
-    await showMuteSheet(context, ref, _current);
+  void _openMuteSheet() {
+    Navigator.of(context).pop(_SheetFollowUp.mute);
   }
 
   @override
@@ -212,7 +223,8 @@ class _IllustActionsSheetState extends ConsumerState<_IllustActionsSheet> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.share_outlined),
               title: const Text('分享作品'),
-              onTap: () => IllustMoreActions.share(ref, _current),
+              onTap: () =>
+                  IllustMoreActions.share(ref, _current, context: context),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -236,10 +248,7 @@ class _IllustActionsSheetState extends ConsumerState<_IllustActionsSheet> {
                 '举报作品',
                 style: TextStyle(color: theme.colorScheme.error),
               ),
-              onTap: () {
-                Navigator.of(context).pop();
-                showIllustReportSheet(context, ref, _current);
-              },
+              onTap: () => Navigator.of(context).pop(_SheetFollowUp.report),
             ),
           ],
         ),
@@ -266,30 +275,44 @@ class _QuickAction extends StatelessWidget {
   final bool busy;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    borderRadius: BorderRadius.circular(14),
-    child: InkWell(
-      onTap: busy ? null : onTap,
-      onLongPress: busy ? null : onLongPress,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (busy)
-              const SizedBox.square(
-                dimension: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else
-              Icon(icon, color: color, size: 25),
-            const SizedBox(height: 8),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = PixoraThemeExtension.of(context);
+    return Material(
+      color: theme.colorScheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(PixoraRadius.panel),
+        side: BorderSide(color: ext.cardBorderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: busy ? null : onTap,
+        onLongPress: busy ? null : onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (busy)
+                const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                Icon(icon, color: color, size: 24),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
